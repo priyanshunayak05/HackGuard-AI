@@ -1,4 +1,5 @@
-import jwt from 'jsonwebtoken'
+
+import jwt from "jsonwebtoken";
 
 function requireAuth(req, res, next) {
     const authHeader = req.headers.authorization;
@@ -18,25 +19,36 @@ function requireAuth(req, res, next) {
     }
 
     try {
+        const secret = process.env.JWT_SECRET;
+
+        if (!secret) {
+            throw new Error("JWT_SECRET is not configured");
+        }
+
         const decoded = jwt.verify(
             token,
-            process.env.JWT_SECRET,
+            secret,
             {
                 algorithms: ["HS256"]
             }
         );
 
+        const validRoles = [
+            "admin",
+            "candidate",
+            "judge"
+        ];
+
         if (
             typeof decoded !== "object" ||
             typeof decoded.sub !== "string" ||
-            !["candidate", "admin"].includes(decoded.role)
+            !validRoles.includes(decoded.role)
         ) {
             return res.status(401).json({
                 message: "Invalid token"
             });
         }
 
-        // Attach authenticated user to request
         req.user = {
             id: decoded.sub,
             role: decoded.role
@@ -51,4 +63,4 @@ function requireAuth(req, res, next) {
     }
 }
 
-export default requireAuth
+export default requireAuth;

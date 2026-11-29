@@ -1,21 +1,38 @@
-import express from 'express'
+
+import express from "express";
 
 const router = express.Router();
 
-import * as authController from "../controllers/auth.controller.js"
+import * as authController from "../controllers/auth.controller.js";
 
-import requireAuth from "../middleware/requireAuth.js"
+import requireAuth from "../middleware/requireAuth.js";
+import requireRole from "../middleware/requireRole.js";
 
-// Candidate registration
-router.post("/signup", authController.signupCandidate);
+// Public candidate registration
+router.post(
+    "/signup",
+    authController.signupCandidate
+);
 
-// Admin registration (invitation code required)
-router.post("/admin-signup", authController.signupAdmin);
+// Admin-only creation of admin/judge accounts
+router.post(
+    "/staff",
+    requireAuth,
+    requireRole("admin"),
+    authController.createStaffAccount
+);
 
-// Login for both roles
-router.post("/login", authController.login);
+// Login for admin, candidate and judge
+router.post(
+    "/login",
+    authController.login
+);
 
 // Get logged-in user
-router.get("/me", requireAuth, authController.getMe);
+router.get(
+    "/me",
+    requireAuth,
+    authController.getMe
+);
 
 export default router;

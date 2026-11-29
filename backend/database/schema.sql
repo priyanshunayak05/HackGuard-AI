@@ -9,8 +9,12 @@ CREATE TABLE users (
 
     phone_number VARCHAR(30) NOT NULL,
 
+    institution VARCHAR(200),
+
+    password_hash TEXT NOT NULL,
+
     role VARCHAR(20) NOT NULL
-        CHECK (role IN ('candidate', 'admin')),
+        CHECK (role IN ('candidate', 'admin', 'judge')),
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
