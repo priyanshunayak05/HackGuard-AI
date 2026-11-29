@@ -14,6 +14,7 @@ import {
   BookOpen,
   FileCode,
   ShieldCheck,
+  ShieldAlert,
   Activity,
 } from 'lucide-react';
 
@@ -46,6 +47,7 @@ export default function Sidebar({ isOpen, onClose }) {
       items: [
         { label: 'Evaluation Criteria', to: '/admin/criteria', icon: SlidersHorizontal },
         { label: 'Submissions', to: '/admin/submissions', icon: FileCode },
+        { label: 'Plagiarism Check', to: '/admin/plagiarism', icon: ShieldAlert },
         { label: 'Leaderboard', to: '/admin/leaderboard', icon: Activity },
       ],
     },

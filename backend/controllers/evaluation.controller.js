@@ -2,8 +2,10 @@ import pool from '../config/db.js';
 import {
     parseGitHubRepoUrl,
     inspectGitHubRepository,
-    evaluateAgainstCriteria
+    evaluateAgainstCriteria,
+    runAIReviewHook
 } from '../services/githubEvaluator.js';
+import { compareHackathonSubmissions } from '../services/plagiarismService.js';
 
 function isValidId(value) {
     return (
@@ -17,7 +19,7 @@ function isValidId(value) {
  * Helper: run inspection + evaluation and persist results in a transaction.
  */
 async function runAndSaveEvaluation(client, submissionId, owner, repo, hackathon, projectTitle, projectSummary, onLog = () => {}) {
-    const inspection = await inspectGitHubRepository(owner, repo, onLog);
+    const inspection = await inspectGitHubRepository(owner, repo, onLog, hackathon);
 
     onLog(`[${new Date().toISOString().split('T')[1].slice(0, 8)}] [SCORER] Loading hackathon evaluation criteria...`);
     const criteriaRes = await client.query(
@@ -25,7 +27,15 @@ async function runAndSaveEvaluation(client, submissionId, owner, repo, hackathon
         [hackathon.id]
     );
 
-    const { aiTotalScore, reports } = evaluateAgainstCriteria(
+    const aiOverride = await runAIReviewHook({
+        repoMeta: inspection.repoMetadata,
+        files: inspection.sampledFileContents || {},
+        readme: inspection.readmeText || '',
+        problemStatement: hackathon.problem_statement || hackathon.description || '',
+        criteria: criteriaRes.rows
+    });
+
+    const { aiTotalScore, reports } = aiOverride || evaluateAgainstCriteria(
         criteriaRes.rows,
         inspection,
         hackathon,
@@ -795,12 +805,51 @@ async function submitProjectStream(req, res) {
     }
 }
 
+// ----------------------------------------------------------------
+// CROSS-TEAM PLAGIARISM CHECK FOR A HACKATHON (Admin only)
+// ----------------------------------------------------------------
+async function getHackathonPlagiarism(req, res) {
+    try {
+        const { hackathonId } = req.params;
+        if (!isValidId(hackathonId)) {
+            return res.status(400).json({ message: 'Invalid hackathon ID' });
+        }
+
+        const result = await pool.query(
+            `SELECT s.id, s.team_id, s.project_title, s.github_repo_url,
+                    t.name AS team_name,
+                    ri.languages, ri.quality_metrics
+             FROM submissions s
+             JOIN teams t ON t.id = s.team_id
+             LEFT JOIN repo_inspections ri ON ri.submission_id = s.id
+             WHERE s.hackathon_id = $1 AND s.status IN ('evaluated', 'published')
+             ORDER BY s.submitted_at ASC`,
+            [hackathonId]
+        );
+
+        const pairs = compareHackathonSubmissions(result.rows);
+        const flaggedCount = pairs.filter((p) => p.flagged).length;
+
+        return res.status(200).json({
+            hackathonId,
+            submissionCount: result.rows.length,
+            totalPairsCompared: pairs.length,
+            flaggedCount,
+            pairs
+        });
+    } catch (error) {
+        console.error('Get hackathon plagiarism error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
 export {
     submitProject,
     submitProjectStream,
     getMySubmissions,
     getSubmissionDetail,
     getHackathonSubmissions,
+    getHackathonPlagiarism,
     reEvaluateSubmission,
     updateSubmissionScores,
     publishHackathonResults,

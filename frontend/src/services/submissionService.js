@@ -98,12 +98,17 @@ export async function getHackathonLeaderboard(hackathonId) {
   return apiClient.get(`/submissions/hackathon/${hackathonId}/leaderboard`);
 }
 
+export async function getHackathonPlagiarism(hackathonId) {
+  return apiClient.get(`/submissions/hackathon/${hackathonId}/plagiarism`);
+}
+
 const submissionService = {
   submitProject,
   submitProjectStream,
   getMySubmissions,
   getSubmissionDetail,
   getHackathonSubmissions,
+  getHackathonPlagiarism,
   reEvaluateSubmission,
   updateSubmissionScores,
   publishHackathonResults,

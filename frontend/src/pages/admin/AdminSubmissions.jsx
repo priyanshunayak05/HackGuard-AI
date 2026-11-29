@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import hackathonService from '../../services/hackathonService';
 import submissionService from '../../services/submissionService';
 import CodeExecutionTerminal from '../../components/evaluation/CodeExecutionTerminal';
+import CommitIntegrityCard from '../../components/evaluation/CommitIntegrityCard';
 import { useToast } from '../../components/common/Toast';
 import { FileCode, ExternalLink, RefreshCw, Save, Megaphone, CheckCircle2, AlertTriangle, ShieldAlert } from 'lucide-react';
 
@@ -228,6 +229,9 @@ export default function AdminSubmissions() {
               {reEvaluating ? 'Re-evaluating…' : 'Re-run AI Evaluation'}
             </button>
           </div>
+
+          {/* Commit History & Integrity Audit */}
+          {detail.inspection && <CommitIntegrityCard inspection={detail.inspection} />}
 
           {/* Sandbox Terminal */}
           {detail.inspection && (

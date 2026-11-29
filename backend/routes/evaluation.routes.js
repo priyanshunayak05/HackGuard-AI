@@ -15,6 +15,9 @@ router.get('/my', requireAuth, requireRole('candidate'), evaluationController.ge
 // Admin lists all submissions for a hackathon
 router.get('/hackathon/:hackathonId', requireAuth, requireRole('admin'), evaluationController.getHackathonSubmissions);
 
+// Admin runs deterministic cross-team plagiarism comparison for a hackathon
+router.get('/hackathon/:hackathonId/plagiarism', requireAuth, requireRole('admin'), evaluationController.getHackathonPlagiarism);
+
 // Admin publishes final results for a hackathon
 router.post('/hackathon/:hackathonId/publish', requireAuth, requireRole('admin'), evaluationController.publishHackathonResults);
 

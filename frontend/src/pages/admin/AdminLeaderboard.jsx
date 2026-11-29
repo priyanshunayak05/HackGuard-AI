@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import hackathonService from '../../services/hackathonService';
 import submissionService from '../../services/submissionService';
 import { useToast } from '../../components/common/Toast';
-import { Trophy, ExternalLink, Megaphone } from 'lucide-react';
+import { Trophy, ExternalLink, Megaphone, Radio } from 'lucide-react';
 
 export default function AdminLeaderboard() {
   const { toast } = useToast();
@@ -11,6 +11,7 @@ export default function AdminLeaderboard() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [livePolling, setLivePolling] = useState(true);
 
   useEffect(() => {
     hackathonService.getMyHackathons().then((list) => {
@@ -19,20 +20,28 @@ export default function AdminLeaderboard() {
     });
   }, []);
 
-  async function loadBoard(id) {
+  async function loadBoard(id, silent = false) {
     if (!id) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const res = await submissionService.getHackathonLeaderboard(id);
       setRows(res.leaderboard || []);
     } catch {
-      setRows([]);
+      if (!silent) setRows([]);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
-  useEffect(() => { loadBoard(selectedId); }, [selectedId]);
+  useEffect(() => {
+    loadBoard(selectedId);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!selectedId || !livePolling) return undefined;
+    const timer = setInterval(() => loadBoard(selectedId, true), 15000);
+    return () => clearInterval(timer);
+  }, [selectedId, livePolling]);
 
   async function handlePublish() {
     if (!selectedId) return;
@@ -55,16 +64,30 @@ export default function AdminLeaderboard() {
           <h1 className="text-lg font-bold text-graphite">Hackathon Leaderboard</h1>
           <p className="text-sm text-muted">Review rankings and publish final results to participants.</p>
         </div>
-        {selectedId && rows.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={handlePublish}
-            disabled={publishing}
-            className="flex items-center gap-2 px-4 py-2 bg-brand-success text-white text-sm font-medium rounded-lg hover:bg-brand-success/90 disabled:opacity-60"
+            type="button"
+            onClick={() => setLivePolling((p) => !p)}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors ${
+              livePolling
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-surface-white text-muted border-border-subtle'
+            }`}
           >
-            <Megaphone className="w-4 h-4" />
-            {publishing ? 'Publishing…' : 'Publish Final Results'}
+            <Radio className={`w-3.5 h-3.5 ${livePolling ? 'animate-pulse' : ''}`} />
+            {livePolling ? 'Live (15s)' : 'Paused'}
           </button>
-        )}
+          {selectedId && rows.length > 0 && (
+            <button
+              onClick={handlePublish}
+              disabled={publishing}
+              className="flex items-center gap-2 px-4 py-2 bg-brand-success text-white text-sm font-medium rounded-lg hover:bg-brand-success/90 disabled:opacity-60"
+            >
+              <Megaphone className="w-4 h-4" />
+              {publishing ? 'Publishing…' : 'Publish Final Results'}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="bg-surface-white border border-border-subtle rounded-xl p-4 shadow-subtle max-w-md">

@@ -25,6 +25,7 @@ import AdminParticipants from './pages/admin/AdminParticipants';
 import AdminTeams from './pages/admin/AdminTeams';
 import AdminEvaluationCriteria from './pages/admin/AdminEvaluationCriteria';
 import AdminSubmissions from './pages/admin/AdminSubmissions';
+import AdminPlagiarismReview from './pages/admin/AdminPlagiarismReview';
 import AdminLeaderboard from './pages/admin/AdminLeaderboard';
 
 // Participant Pages
@@ -63,6 +64,7 @@ export default function App() {
                 <Route path="teams" element={<AdminTeams />} />
                 <Route path="criteria" element={<AdminEvaluationCriteria />} />
                 <Route path="submissions" element={<AdminSubmissions />} />
+                <Route path="plagiarism" element={<AdminPlagiarismReview />} />
                 <Route path="leaderboard" element={<AdminLeaderboard />} />
               </Route>
             </Route>

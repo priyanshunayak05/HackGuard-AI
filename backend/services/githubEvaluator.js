@@ -101,9 +101,176 @@ async function fetchRawText(owner, repo, branch, filePath) {
 }
 
 /**
- * Fetch repository metadata, languages, tree, and sample source files.
+ * Clean async hook/adapter for future LLM-powered evaluation (Gemini / OpenAI).
+ * Returns null when no AI API key is configured, falling back seamlessly to
+ * deterministic heuristic evaluation.
+ *
+ * @param {Object} params
+ * @param {Object} params.repoMeta
+ * @param {Object<string, string>} params.files
+ * @param {string} params.readme
+ * @param {string} params.problemStatement
+ * @param {Array<Object>} params.criteria
+ * @returns {Promise<Object|null>}
  */
-export async function inspectGitHubRepository(owner, repo, onLog = () => {}) {
+export async function runAIReviewHook({ repoMeta, files, readme, problemStatement, criteria }) {
+    const hasKey = Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY);
+    if (!hasKey) {
+        return null;
+    }
+    // Plug-in point for Aryan's LLM integration:
+    // Return { aiTotalScore, reports: [{ criterionId, aiScore, summary, strengths, issues, evidence }] }
+    return null;
+}
+
+function fnv1a32(str) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+        hash ^= str.charCodeAt(i);
+        hash = (hash * 0x01000193) >>> 0;
+    }
+    return hash.toString(36);
+}
+
+function buildPlagiarismFingerprint(paths, fileContents, packageJson) {
+    const normalizedPaths = paths
+        .filter((p) => !p.includes('node_modules/') && !p.includes('dist/') && !p.includes('build/'))
+        .map((p) => p.toLowerCase())
+        .slice(0, 150);
+
+    const deps = new Set();
+    if (packageJson) {
+        Object.keys(packageJson.dependencies || {}).forEach((d) => deps.add(d.toLowerCase()));
+        Object.keys(packageJson.devDependencies || {}).forEach((d) => deps.add(d.toLowerCase()));
+    }
+    const reqTxt = Object.entries(fileContents).find(([k]) => k.toLowerCase().endsWith('requirements.txt'));
+    if (reqTxt && reqTxt[1]) {
+        reqTxt[1].split(/\r?\n/).forEach((line) => {
+            const clean = line.split(/[=<>!#]/)[0].trim().toLowerCase();
+            if (clean) deps.add(clean);
+        });
+    }
+
+    const shingleSet = new Set();
+    const fileShingles = {};
+    for (const [filePath, content] of Object.entries(fileContents)) {
+        if (!SOURCE_EXTENSIONS.some((ext) => filePath.toLowerCase().endsWith(ext))) continue;
+        const tokens = content
+            .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9_]+/g, ' ')
+            .trim()
+            .split(/\s+/)
+            .filter((t) => t.length >= 2);
+        const perFile = [];
+        for (let i = 0; i <= tokens.length - 4 && perFile.length < 40; i += 2) {
+            const h = fnv1a32(`${tokens[i]} ${tokens[i + 1]} ${tokens[i + 2]} ${tokens[i + 3]}`);
+            shingleSet.add(h);
+            perFile.push(h);
+        }
+        if (perFile.length > 0) {
+            fileShingles[filePath] = perFile;
+        }
+    }
+
+    return {
+        treePaths: normalizedPaths,
+        dependencies: Array.from(deps).slice(0, 80),
+        shingles: Array.from(shingleSet).slice(0, 200),
+        fileShingles
+    };
+}
+
+function analyzeCommitHistory(commits, hackathon, fileCount) {
+    const validCommits = Array.isArray(commits) ? commits : [];
+    const totalCommitsFetched = validCommits.length;
+
+    const authorMap = new Map();
+    const timestamps = [];
+
+    for (const c of validCommits) {
+        const name = c?.commit?.author?.name || c?.author?.login || 'Unknown';
+        const email = c?.commit?.author?.email || '';
+        const key = `${name.toLowerCase()}|${email.toLowerCase()}`;
+        authorMap.set(key, name);
+
+        const dateStr = c?.commit?.author?.date || c?.commit?.committer?.date;
+        if (dateStr) {
+            const ts = Date.parse(dateStr);
+            if (!Number.isNaN(ts)) timestamps.push(ts);
+        }
+    }
+
+    timestamps.sort((a, b) => a - b);
+    const earliestCommitAt = timestamps.length > 0 ? new Date(timestamps[0]).toISOString() : null;
+    const latestCommitAt = timestamps.length > 0 ? new Date(timestamps[timestamps.length - 1]).toISOString() : null;
+
+    const refStartRaw = hackathon?.starts_at || hackathon?.registration_start || hackathon?.created_at || null;
+    const refStartMs = refStartRaw ? Date.parse(refStartRaw) : NaN;
+    let preHackathonCommitsCount = 0;
+    if (!Number.isNaN(refStartMs) && timestamps.length > 0) {
+        preHackathonCommitsCount = timestamps.filter((t) => t < refStartMs).length;
+    }
+    const preHackathonRatio = totalCommitsFetched > 0
+        ? Math.round((preHackathonCommitsCount / totalCommitsFetched) * 100)
+        : 0;
+
+    const singleCommitDump = totalCommitsFetched > 0 && totalCommitsFetched <= 2 && fileCount >= 12;
+    const flags = [];
+    let integrityScore = 100;
+
+    if (totalCommitsFetched === 0) {
+        flags.push({
+            code: 'NO_COMMIT_HISTORY',
+            severity: 'medium',
+            message: 'Unable to retrieve commit history from GitHub API.'
+        });
+        integrityScore -= 15;
+    } else {
+        if (preHackathonRatio >= 50) {
+            flags.push({
+                code: 'PRE_EXISTING_REPO',
+                severity: 'high',
+                message: `${preHackathonCommitsCount}/${totalCommitsFetched} sampled commits (${preHackathonRatio}%) predate the hackathon start.`
+            });
+            integrityScore -= 35;
+        } else if (preHackathonCommitsCount > 0) {
+            flags.push({
+                code: 'EARLY_COMMITS_DETECTED',
+                severity: 'low',
+                message: `${preHackathonCommitsCount} commit(s) were made before the hackathon start window.`
+            });
+            integrityScore -= 10;
+        }
+
+        if (singleCommitDump) {
+            flags.push({
+                code: 'SINGLE_COMMIT_DUMP',
+                severity: 'high',
+                message: `Only ${totalCommitsFetched} commit(s) for ${fileCount} files — indicates potential bulk copy-paste or pre-built dump.`
+            });
+            integrityScore -= 30;
+        }
+    }
+
+    return {
+        totalCommitsFetched,
+        uniqueAuthorsCount: authorMap.size,
+        uniqueAuthors: Array.from(authorMap.values()).slice(0, 10),
+        earliestCommitAt,
+        latestCommitAt,
+        preHackathonCommitsCount,
+        preHackathonRatio,
+        singleCommitDump,
+        integrityScore: Math.max(0, integrityScore),
+        flags
+    };
+}
+
+/**
+ * Fetch repository metadata, languages, tree, commit history, and sample source files.
+ */
+export async function inspectGitHubRepository(owner, repo, onLog = () => {}, hackathon = null) {
     const startedAt = Date.now();
     const logs = [];
     const emit = (msg) => {
@@ -126,11 +293,12 @@ export async function inspectGitHubRepository(owner, repo, onLog = () => {}) {
 
     const defaultBranch = repoData.default_branch || 'main';
     emit(`[GITHUB-API] Verified public repo (branch: ${defaultBranch}, stars: ${repoData.stargazers_count || 0})`);
-    emit(`[GITHUB-API] Fetching language breakdown & recursive file tree...`);
+    emit(`[GITHUB-API] Fetching language breakdown, commit history & recursive file tree...`);
 
-    const [languages, treeData] = await Promise.all([
+    const [languages, treeData, commitsData] = await Promise.all([
         fetchJson(`${GITHUB_API}/repos/${owner}/${repo}/languages`).catch(() => ({})),
-        fetchJson(`${GITHUB_API}/repos/${owner}/${repo}/git/trees/${defaultBranch}?recursive=1`).catch(() => ({ tree: [] }))
+        fetchJson(`${GITHUB_API}/repos/${owner}/${repo}/git/trees/${defaultBranch}?recursive=1`).catch(() => ({ tree: [] })),
+        fetchJson(`${GITHUB_API}/repos/${owner}/${repo}/commits?per_page=30`).catch(() => ([]))
     ]);
 
     const blobs = (treeData.tree || []).filter(item => item.type === 'blob');
@@ -264,6 +432,14 @@ export async function inspectGitHubRepository(owner, repo, onLog = () => {}) {
     emit(`[ANALYZER-QA] Tests detected: ${testFilesCount} file(s), CI: ${hasCi ? 'yes' : 'no'}, README: ${readmePath ? 'yes' : 'no'}`);
     emit(`[ANALYZER-EFF] Efficiency notes: ${efficiencyNotes.length}, A11y frontend files: ${frontendFilesChecked}`);
 
+    const commitAudit = analyzeCommitHistory(commitsData, hackathon, paths.length);
+    emit(`[COMMIT-AUDIT] Analyzed ${commitAudit.totalCommitsFetched} commit(s) by ${commitAudit.uniqueAuthorsCount} author(s) — Integrity Score: ${commitAudit.integrityScore}/100`);
+    for (const flag of commitAudit.flags) {
+        emit(`[COMMIT-AUDIT] [${flag.severity.toUpperCase()}] ${flag.message}`);
+    }
+
+    const plagiarismFingerprint = buildPlagiarismFingerprint(paths, fileContents, packageJson);
+
     const durationSec = Math.round(((Date.now() - startedAt) / 1000) * 100) / 100;
     emit(`[HACKGUARD-SANDBOX] Static inspection finished in ${durationSec}s`);
 
@@ -286,7 +462,8 @@ export async function inspectGitHubRepository(owner, repo, onLog = () => {}) {
             license: repoData.license?.spdx_id || null,
             topics: repoData.topics || [],
             pushedAt: repoData.pushed_at,
-            htmlUrl: repoData.html_url
+            htmlUrl: repoData.html_url,
+            commitAudit
         },
         languages,
         fileCount: paths.length,
@@ -294,6 +471,7 @@ export async function inspectGitHubRepository(owner, repo, onLog = () => {}) {
         hasReadme: Boolean(readmePath),
         readmeLength: readmeText.length,
         readmeText,
+        sampledFileContents: fileContents,
         hasTests: hasTests || hasTestScript,
         testFilesCount,
         hasTestScript,
@@ -306,6 +484,8 @@ export async function inspectGitHubRepository(owner, repo, onLog = () => {}) {
         securityFindings,
         efficiencyNotes,
         accessibilityNotes,
+        commitAudit,
+        plagiarismFingerprint,
         samplePaths: paths.slice(0, 30),
         executionLogs: logs,
         durationSec: totalDurationSec,
@@ -318,6 +498,8 @@ export async function inspectGitHubRepository(owner, repo, onLog = () => {}) {
             readmeChars: readmeText.length,
             hasCi,
             durationSec: totalDurationSec,
+            commitAudit,
+            plagiarismFingerprint,
             executionLogs: logs,
             dockerExecution: {
                 usedDocker: dockerResult.usedDocker,
@@ -325,7 +507,8 @@ export async function inspectGitHubRepository(owner, repo, onLog = () => {}) {
                 exitCode: dockerResult.exitCode,
                 containerId: dockerResult.containerId,
                 image: dockerResult.image,
-                executionDurationSec: dockerResult.executionDurationSec
+                executionDurationSec: dockerResult.executionDurationSec,
+                durationMs: dockerResult.durationMs ?? 0
             }
         }
     };

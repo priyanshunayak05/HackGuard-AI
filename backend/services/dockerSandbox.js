@@ -87,6 +87,7 @@ export async function runInDockerSandbox(repoUrl, onLog = () => {}) {
             containerId: 'static-fallback',
             image: 'github-static-inspector',
             executionDurationSec: 0,
+            durationMs: 0,
             logs
         };
     }
@@ -150,7 +151,8 @@ export async function runInDockerSandbox(repoUrl, onLog = () => {}) {
             });
         });
 
-        const durationSec = Math.round(((Date.now() - startedAt) / 1000) * 100) / 100;
+        const durationMs = Date.now() - startedAt;
+        const durationSec = Math.round((durationMs / 1000) * 100) / 100;
         const status = exitCode === 0 ? 'passed' : 'failed';
         log(`[DOCKER-SANDBOX] Container ${containerName} exited with code ${exitCode} (${status}) in ${durationSec}s`);
 
@@ -161,6 +163,7 @@ export async function runInDockerSandbox(repoUrl, onLog = () => {}) {
             containerId: containerName,
             image,
             executionDurationSec: durationSec,
+            durationMs,
             logs
         };
     } finally {

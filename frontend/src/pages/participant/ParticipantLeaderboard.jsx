@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import hackathonService from '../../services/hackathonService';
 import submissionService from '../../services/submissionService';
-import { Trophy, ExternalLink } from 'lucide-react';
+import { Trophy, ExternalLink, Radio } from 'lucide-react';
 
 export default function ParticipantLeaderboard() {
   const [hackathons, setHackathons] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [livePolling, setLivePolling] = useState(true);
 
   useEffect(() => {
     hackathonService.getAllHackathons().then((list) => {
@@ -16,20 +17,48 @@ export default function ParticipantLeaderboard() {
     });
   }, []);
 
+  async function loadBoard(id, silent = false) {
+    if (!id) return;
+    if (!silent) setLoading(true);
+    try {
+      const res = await submissionService.getHackathonLeaderboard(id);
+      setRows(res.leaderboard || []);
+    } catch {
+      if (!silent) setRows([]);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }
+
   useEffect(() => {
-    if (!selectedId) return;
-    setLoading(true);
-    submissionService.getHackathonLeaderboard(selectedId)
-      .then((res) => setRows(res.leaderboard || []))
-      .catch(() => setRows([]))
-      .finally(() => setLoading(false));
+    loadBoard(selectedId);
   }, [selectedId]);
+
+  useEffect(() => {
+    if (!selectedId || !livePolling) return undefined;
+    const timer = setInterval(() => loadBoard(selectedId, true), 15000);
+    return () => clearInterval(timer);
+  }, [selectedId, livePolling]);
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-lg font-bold text-graphite">Hackathon Leaderboard</h1>
-        <p className="text-sm text-muted">Published final rankings across hackathons.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-graphite">Hackathon Leaderboard</h1>
+          <p className="text-sm text-muted">Published final rankings across hackathons.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setLivePolling((p) => !p)}
+          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors self-start sm:self-auto ${
+            livePolling
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-surface-white text-muted border-border-subtle'
+          }`}
+        >
+          <Radio className={`w-3.5 h-3.5 ${livePolling ? 'animate-pulse' : ''}`} />
+          {livePolling ? 'Live (15s)' : 'Paused'}
+        </button>
       </div>
 
       <div className="bg-surface-white border border-border-subtle rounded-xl p-4 shadow-subtle max-w-md">

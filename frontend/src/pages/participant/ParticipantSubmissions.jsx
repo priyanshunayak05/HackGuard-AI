@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import teamService from '../../services/teamService';
 import submissionService from '../../services/submissionService';
 import CodeExecutionTerminal from '../../components/evaluation/CodeExecutionTerminal';
+import CommitIntegrityCard from '../../components/evaluation/CommitIntegrityCard';
 import { useToast } from '../../components/common/Toast';
 import { GitBranch, Send, Terminal, CheckCircle2, AlertCircle, Eye } from 'lucide-react';
 
@@ -277,6 +278,9 @@ export default function ParticipantSubmissions() {
           </div>
         )}
       </div>
+
+      {/* Commit History & Integrity Audit */}
+      {selectedDetail?.inspection && <CommitIntegrityCard inspection={selectedDetail.inspection} />}
 
       {/* Stored Sandbox Execution Terminal for selected submission */}
       {selectedDetail?.inspection && (
