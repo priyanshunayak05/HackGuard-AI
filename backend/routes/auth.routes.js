@@ -14,7 +14,7 @@ router.post(
     authController.signupCandidate
 );
 
-// Admin-only creation of admin/judge accounts
+// Admin-only creation of admin accounts
 router.post(
     "/staff",
     requireAuth,
@@ -22,7 +22,7 @@ router.post(
     authController.createStaffAccount
 );
 
-// Login for admin, candidate and judge
+// Login for admin and candidate
 router.post(
     "/login",
     authController.login
@@ -33,6 +33,13 @@ router.get(
     "/me",
     requireAuth,
     authController.getMe
+);
+
+// Update logged-in user's profile
+router.put(
+    "/profile",
+    requireAuth,
+    authController.updateProfile
 );
 
 export default router;

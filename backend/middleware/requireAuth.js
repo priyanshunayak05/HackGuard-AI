@@ -35,8 +35,7 @@ function requireAuth(req, res, next) {
 
         const validRoles = [
             "admin",
-            "candidate",
-            "judge"
+            "candidate"
         ];
 
         if (

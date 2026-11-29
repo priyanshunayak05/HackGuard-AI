@@ -1,76 +1,80 @@
-import apiClient from './api';
-import { mockHackathons } from '../data/mockData';
+import apiClient from './api.js';
 
-let localHackathons = [...mockHackathons];
+// All hackathon-related API calls
+// Note: apiClient already unwraps response.data, so we extract the nested key here.
 
-export const hackathonService = {
-  async getAll() {
-    try {
-      const data = await apiClient.get('/hackathons');
-      return data;
-    } catch {
-      // Fallback to local development state
-      return new Promise((resolve) => {
-        setTimeout(() => resolve([...localHackathons]), 150);
-      });
-    }
-  },
+export async function getAllHackathons(params = {}) {
+  const res = await apiClient.get('/hackathons', { params });
+  return res.hackathons || res;
+}
 
-  async getById(id) {
-    try {
-      const data = await apiClient.get(`/hackathons/${id}`);
-      return data;
-    } catch {
-      return new Promise((resolve, reject) => {
-        setTimeout(() => {
-          const found = localHackathons.find((h) => h.id === id || h.slug === id);
-          if (found) resolve({ ...found });
-          else reject(new Error('Hackathon not found'));
-        }, 150);
-      });
-    }
-  },
+export async function getHackathonById(id) {
+  const res = await apiClient.get(`/hackathons/${id}`);
+  return res.hackathon || res;
+}
 
-  async create(payload) {
-    try {
-      const data = await apiClient.post('/hackathons', payload);
-      return data;
-    } catch {
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          const newHackathon = {
-            id: `hack-${Date.now()}`,
-            registeredTeamsCount: 0,
-            activeSubmissionsCount: 0,
-            qualifiedTeamsCount: 0,
-            status: 'active',
-            currentStage: 'registration',
-            ...payload,
-          };
-          localHackathons = [newHackathon, ...localHackathons];
-          resolve(newHackathon);
-        }, 300);
-      });
-    }
-  },
+export async function getMyHackathons(params = {}) {
+  const res = await apiClient.get('/hackathons/admin/created-by-me', { params });
+  return res.hackathons || res;
+}
 
-  async update(id, updates) {
-    try {
-      const data = await apiClient.put(`/hackathons/${id}`, updates);
-      return data;
-    } catch {
-      return new Promise((resolve, reject) => {
-        setTimeout(() => {
-          const index = localHackathons.findIndex((h) => h.id === id);
-          if (index !== -1) {
-            localHackathons[index] = { ...localHackathons[index], ...updates };
-            resolve({ ...localHackathons[index] });
-          } else {
-            reject(new Error('Hackathon not found'));
-          }
-        }, 200);
-      });
-    }
-  }
+export async function createHackathon(data) {
+  const res = await apiClient.post('/hackathons', data);
+  return res.hackathon || res;
+}
+
+export async function editHackathon(id, data) {
+  const res = await apiClient.put(`/hackathons/${id}`, data);
+  return res.hackathon || res;
+}
+
+export async function updatePublishedStatus(id, publishedStatus) {
+  return apiClient.patch(`/hackathons/${id}/status`, { publishedStatus });
+}
+
+export async function deleteHackathon(id) {
+  return apiClient.delete(`/hackathons/${id}`);
+}
+
+export async function getHackathonRegistrations(hackathonId) {
+  const res = await apiClient.get(`/hackathons/${hackathonId}/registrations`);
+  return res.registrations || res;
+}
+
+// Evaluation Criteria
+export async function getCriteria(hackathonId) {
+  const res = await apiClient.get(`/hackathons/${hackathonId}/criteria`);
+  return res.criteria || res;
+}
+
+export async function addCriterion(hackathonId, data) {
+  const res = await apiClient.post(`/hackathons/${hackathonId}/criteria`, data);
+  return res.criterion || res;
+}
+
+export async function updateCriterion(hackathonId, criterionId, data) {
+  const res = await apiClient.put(`/hackathons/${hackathonId}/criteria/${criterionId}`, data);
+  return res.criterion || res;
+}
+
+export async function deleteCriterion(hackathonId, criterionId) {
+  return apiClient.delete(`/hackathons/${hackathonId}/criteria/${criterionId}`);
+}
+
+// Default export for pages that import hackathonService as default
+const hackathonService = {
+  getAllHackathons,
+  getHackathonById,
+  getMyHackathons,
+  createHackathon,
+  editHackathon,
+  updatePublishedStatus,
+  deleteHackathon,
+  getHackathonRegistrations,
+  getCriteria,
+  addCriterion,
+  updateCriterion,
+  deleteCriterion,
 };
 
+export default hackathonService;

@@ -1,31 +1,31 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import BrandLogo from '../brand/BrandLogo';
 import {
   LayoutDashboard,
   Trophy,
   Users,
-  ShieldCheck,
-  FileCode,
-  Scale,
-  GitCompare,
-  BarChart3,
-  Settings,
-  Compass,
-  FileCheck2,
-  ListTodo,
-  User,
   FolderGit2,
-  Terminal,
+  Compass,
+  User,
+  LogOut,
+  SlidersHorizontal,
+  BookOpen,
+  FileCode,
+  ShieldCheck,
   Activity,
-  History
 } from 'lucide-react';
 
 export default function Sidebar({ isOpen, onClose }) {
-  const { role } = useAuth();
+  const { role, logout } = useAuth();
+  const navigate = useNavigate();
 
-  // Navigation schema configured strictly for each role as defined in specification
+  function handleLogout() {
+    logout();
+    navigate('/login');
+  }
+
   const adminNav = [
     {
       group: 'OVERVIEW',
@@ -42,25 +42,11 @@ export default function Sidebar({ isOpen, onClose }) {
       ],
     },
     {
-      group: 'EVALUATION',
+      group: 'EVALUATION & RESULTS',
       items: [
+        { label: 'Evaluation Criteria', to: '/admin/criteria', icon: SlidersHorizontal },
         { label: 'Submissions', to: '/admin/submissions', icon: FileCode },
-        { label: 'Evaluation Queue', to: '/admin/evaluation-queue', icon: ListTodo },
-        { label: 'Judges', to: '/admin/judges', icon: Scale },
-        { label: 'Plagiarism Review', to: '/admin/plagiarism', icon: GitCompare, badge: 'AST' },
-      ],
-    },
-    {
-      group: 'RESULTS',
-      items: [
         { label: 'Leaderboard', to: '/admin/leaderboard', icon: Activity },
-        { label: 'Analytics', to: '/admin/analytics', icon: BarChart3 },
-      ],
-    },
-    {
-      group: 'SYSTEM',
-      items: [
-        { label: 'Settings', to: '/admin/settings', icon: Settings },
       ],
     },
   ];
@@ -71,14 +57,19 @@ export default function Sidebar({ isOpen, onClose }) {
       items: [
         { label: 'My Workspace', to: '/participant', icon: LayoutDashboard, exact: true },
         { label: 'Discover Hackathons', to: '/participant/discover', icon: Compass },
-        { label: 'My Registrations', to: '/participant/registrations', icon: Trophy },
-        { label: 'My Team', to: '/participant/team', icon: Users },
+        { label: 'My Hackathons', to: '/participant/hackathons', icon: BookOpen },
       ],
     },
     {
-      group: 'SUBMISSION & EVALUATION',
+      group: 'TEAM',
       items: [
-        { label: 'Submissions', to: '/participant/submissions', icon: FileCode, badge: 'L1/L2' },
+        { label: 'My Teams', to: '/participant/teams', icon: FolderGit2 },
+      ],
+    },
+    {
+      group: 'SUBMISSIONS & RESULTS',
+      items: [
+        { label: 'Submissions', to: '/participant/submissions', icon: FileCode },
         { label: 'Evaluation Results', to: '/participant/results', icon: ShieldCheck },
         { label: 'Leaderboard', to: '/participant/leaderboard', icon: Activity },
       ],
@@ -91,35 +82,10 @@ export default function Sidebar({ isOpen, onClose }) {
     },
   ];
 
-  const judgeNav = [
-    {
-      group: 'ASSESSMENT',
-      items: [
-        { label: 'Overview', to: '/judge', icon: LayoutDashboard, exact: true },
-        { label: 'Assigned Events', to: '/judge/assigned', icon: Trophy },
-        { label: 'Review Queue', to: '/judge/review-queue', icon: ListTodo, badge: 'Pending' },
-      ],
-    },
-    {
-      group: 'HISTORY & EVIDENCE',
-      items: [
-        { label: 'Evaluated Projects', to: '/judge/evaluated', icon: FileCheck2 },
-        { label: 'Feedback History', to: '/judge/feedback-history', icon: History },
-      ],
-    },
-    {
-      group: 'ACCOUNT',
-      items: [
-        { label: 'Profile', to: '/judge/profile', icon: User },
-      ],
-    },
-  ];
-
-  const currentNav = role === 'admin' ? adminNav : role === 'judge' ? judgeNav : participantNav;
+  const currentNav = role === 'admin' ? adminNav : participantNav;
 
   return (
     <>
-      {/* Mobile backdrop */}
       {isOpen && (
         <div
           className="fixed inset-0 bg-graphite/50 z-40 lg:hidden"
@@ -132,12 +98,10 @@ export default function Sidebar({ isOpen, onClose }) {
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {/* Brand Area */}
-        <div className="h-14 border-b border-border-subtle px-5 flex items-center justify-between">
+        <div className="h-14 border-b border-border-subtle px-5 flex items-center">
           <BrandLogo size="md" />
         </div>
 
-        {/* Navigation Content */}
         <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
           {currentNav.map((section, idx) => (
             <div key={idx} className="space-y-1">
@@ -154,22 +118,15 @@ export default function Sidebar({ isOpen, onClose }) {
                       end={item.exact}
                       onClick={onClose}
                       className={({ isActive }) =>
-                        `flex items-center justify-between px-3 py-2 text-xs font-medium rounded-md transition-colors ${
+                        `flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors ${
                           isActive
                             ? 'bg-signal-blue-light text-signal-blue font-semibold border border-blue-200/50'
                             : 'text-slate-deep hover:text-graphite hover:bg-surface-soft border border-transparent'
                         }`
                       }
                     >
-                      <div className="flex items-center gap-2.5">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span>{item.label}</span>
-                      </div>
-                      {item.badge && (
-                        <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-surface-soft border border-border-subtle text-muted">
-                          {item.badge}
-                        </span>
-                      )}
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
                     </NavLink>
                   );
                 })}
@@ -178,18 +135,16 @@ export default function Sidebar({ isOpen, onClose }) {
           ))}
         </div>
 
-        {/* Bottom Engine Badge */}
-        <div className="p-3 border-t border-border-subtle bg-surface-subtle/50">
-          <div className="flex items-center justify-between text-[11px] text-muted">
-            <div className="flex items-center gap-1.5 font-mono">
-              <span className="w-2 h-2 rounded-full bg-brand-success"></span>
-              <span>ENGINE: ONLINE</span>
-            </div>
-            <span className="font-mono text-[10px] text-slate-deep font-semibold">v2.4 AST</span>
-          </div>
+        <div className="p-3 border-t border-border-subtle">
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-medium rounded-md text-red-500 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span>Log Out</span>
+          </button>
         </div>
       </aside>
     </>
   );
 }
-

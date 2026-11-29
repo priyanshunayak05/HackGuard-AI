@@ -42,6 +42,19 @@ export function AuthProvider({ children }) {
         };
 
         restoreSession();
+
+        // Sync auth state across tabs if another tab logs in or out
+        const handleStorage = (e) => {
+            if (e.key === "hackguard_token") {
+                if (!e.newValue) {
+                    setUser(null);
+                } else {
+                    restoreSession();
+                }
+            }
+        };
+        window.addEventListener("storage", handleStorage);
+        return () => window.removeEventListener("storage", handleStorage);
     }, []);
 
     const login = async (email, password) => {
@@ -84,6 +97,10 @@ export function AuthProvider({ children }) {
         setUser(null);
     };
 
+    const updateUser = (updatedUser) => {
+        setUser(updatedUser);
+    };
+
     const role = mapRole(user?.role);
 
     return (
@@ -94,6 +111,7 @@ export function AuthProvider({ children }) {
                 login,
                 register,
                 logout,
+                updateUser,
                 loading,
                 isAuthenticated: Boolean(user)
             }}

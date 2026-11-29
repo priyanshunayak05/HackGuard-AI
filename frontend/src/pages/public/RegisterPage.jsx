@@ -1,18 +1,15 @@
-
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import BrandLogo from "../../components/brand/BrandLogo";
 import Input from "../../components/common/Input";
 import Button from "../../components/common/Button";
-
-import { useAuth } from "../../context/AuthContext";
+import apiClient from "../../services/api";
 import { useToast } from "../../components/common/Toast";
 
 import { Code2, ArrowRight } from "lucide-react";
 
 export default function RegisterPage() {
-    const { register } = useAuth();
     const { toast } = useToast();
     const navigate = useNavigate();
 
@@ -20,18 +17,24 @@ export default function RegisterPage() {
     const [email, setEmail] = useState("");
     const [phone, setPhone] = useState("");
     const [password, setPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [institution, setInstitution] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-
-        setLoading(true);
         setError("");
 
+        if (password !== confirmPassword) {
+            setError("Passwords do not match.");
+            return;
+        }
+
+        setLoading(true);
+
         try {
-            await register({
+            await apiClient.post("/auth/signup", {
                 name,
                 email,
                 phone,
@@ -40,11 +43,11 @@ export default function RegisterPage() {
             });
 
             toast(
-                "Registration successful! Welcome to HackGuard AI.",
+                "Registration successful! Please sign in with your new account.",
                 "success"
             );
 
-            navigate("/participant");
+            navigate("/login");
 
         } catch (err) {
             setError(
@@ -67,7 +70,7 @@ export default function RegisterPage() {
                     </h2>
 
                     <p className="text-xs text-muted">
-                        Register as a hackathon candidate
+                        Register as a hackathon participant
                     </p>
                 </div>
 
@@ -77,7 +80,7 @@ export default function RegisterPage() {
 
                         <div className="flex items-center gap-2 text-sm font-semibold text-signal-blue">
                             <Code2 className="w-5 h-5" />
-                            Candidate Registration
+                            Participant Registration
                         </div>
 
                         <Input
@@ -107,6 +110,13 @@ export default function RegisterPage() {
                         />
 
                         <Input
+                            label="College / Institution"
+                            placeholder="Your institution"
+                            value={institution}
+                            onChange={(e) => setInstitution(e.target.value)}
+                        />
+
+                        <Input
                             label="Password"
                             type="password"
                             placeholder="Minimum 8 characters"
@@ -117,15 +127,18 @@ export default function RegisterPage() {
                         />
 
                         <Input
-                            label="University or Organization"
-                            placeholder="Your institution"
-                            value={institution}
-                            onChange={(e) => setInstitution(e.target.value)}
+                            label="Confirm Password"
+                            type="password"
+                            placeholder="Re-enter your password"
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            minLength={8}
+                            required
                         />
 
                         {error && (
                             <p
-                                className="text-sm text-red-600"
+                                className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md p-2.5"
                                 role="alert"
                             >
                                 {error}
@@ -157,7 +170,7 @@ export default function RegisterPage() {
                 </div>
 
                 <p className="text-center text-xs text-muted">
-                    Admin and Judge accounts are created through authorized invitations.
+                    Admin accounts are created by the platform team only.
                 </p>
 
             </div>

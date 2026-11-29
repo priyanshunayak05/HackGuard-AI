@@ -1,90 +1,76 @@
-import React, { useState } from 'react';
-import Table from '../../components/common/Table';
-import Input from '../../components/common/Input';
-import Button from '../../components/common/Button';
-import { Search, Mail, Building, Users } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import adminService from '../../services/adminService';
+import { Search, Users } from 'lucide-react';
+
+function formatDate(d) {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 export default function AdminParticipants() {
+  const [participants, setParticipants] = useState([]);
   const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
 
-  const participants = [
-    { id: 'p1', name: 'Alex Rivera', email: 'alex.rivera@polytech.edu', team: 'Team Nexus Shield', role: 'Team Leader', institution: 'Institute of Advanced Computing', joinedAt: '2026-11-11' },
-    { id: 'p2', name: 'Siddharth Verma', email: 'sid.v@polytech.edu', team: 'Team Nexus Shield', role: 'Security Researcher', institution: 'Institute of Advanced Computing', joinedAt: '2026-11-11' },
-    { id: 'p3', name: 'Klara Lindqvist', email: 'k.lindqvist@polytech.edu', team: 'Team Nexus Shield', role: 'ML Infrastructure', institution: 'Institute of Advanced Computing', joinedAt: '2026-11-12' },
-    { id: 'p4', name: 'Chen Wei', email: 'chen.wei@mit.edu', team: 'Aether Dynamics', role: 'Team Leader', institution: 'MIT CSAIL', joinedAt: '2026-11-11' },
-    { id: 'p5', name: 'Zoe Kravitz', email: 'zoe.k@mit.edu', team: 'Aether Dynamics', role: 'Architect', institution: 'MIT CSAIL', joinedAt: '2026-11-11' },
-    { id: 'p6', name: 'David O\'Connor', email: 'david.oc@oxford.ac.uk', team: 'CipherCore Labs', role: 'Team Leader', institution: 'Oxford Cyber Security', joinedAt: '2026-11-12' },
-    { id: 'p7', name: 'Tanya Morozova', email: 'tanya.m@kyiv.tech', team: 'ShadowGuard Squad', role: 'Team Leader', institution: 'Kyiv Polytechnic Institute', joinedAt: '2026-11-12' },
-  ];
-
-  const filtered = participants.filter((p) =>
-    p.name.toLowerCase().includes(search.toLowerCase()) ||
-    p.email.toLowerCase().includes(search.toLowerCase()) ||
-    p.team.toLowerCase().includes(search.toLowerCase()) ||
-    p.institution.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const columns = [
-    {
-      header: 'Participant Name',
-      key: 'name',
-      render: (val, row) => (
-        <div>
-          <div className="font-bold text-graphite text-[13px]">{val}</div>
-          <div className="text-xs text-muted flex items-center gap-1 mt-0.5">
-            <Mail className="w-3 h-3 text-muted/60" />
-            <span>{row.email}</span>
-          </div>
-        </div>
-      ),
-    },
-    {
-      header: 'Team Assignment',
-      key: 'team',
-      render: (val, row) => (
-        <div>
-          <div className="font-semibold text-slate-deep">{val}</div>
-          <div className="text-[11px] text-muted">{row.role}</div>
-        </div>
-      ),
-    },
-    {
-      header: 'Academic / Institution',
-      key: 'institution',
-      render: (val) => (
-        <div className="flex items-center gap-1.5 text-xs text-graphite">
-          <Building className="w-3.5 h-3.5 text-muted shrink-0" />
-          <span>{val}</span>
-        </div>
-      ),
-    },
-    {
-      header: 'Registered On',
-      key: 'joinedAt',
-      align: 'right',
-      render: (val) => <span className="font-mono text-xs text-muted">{val}</span>,
-    },
-  ];
+  useEffect(() => {
+    setLoading(true);
+    adminService.getParticipants({ search })
+      .then(setParticipants)
+      .catch(() => setParticipants([]))
+      .finally(() => setLoading(false));
+  }, [search]);
 
   return (
-    <div className="space-y-6">
-      <div className="pb-4 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-bold text-graphite tracking-tight">Registered Participants Directory</h2>
-          <p className="text-xs text-muted">Manage verified competitors, roles, and institutional affiliations</p>
-        </div>
-        <div className="w-72">
-          <Input
-            icon={Search}
-            placeholder="Search participants or teams..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-lg font-bold text-graphite">Participants</h1>
+        <p className="text-sm text-muted">All registered users on the platform.</p>
       </div>
 
-      <Table columns={columns} data={filtered} />
+      {/* Search */}
+      <div className="relative max-w-sm">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+        <input
+          className="w-full pl-9 pr-3 py-2 text-sm border border-border-subtle rounded-lg bg-surface-white text-graphite focus:outline-none focus:ring-2 focus:ring-signal-blue/30"
+          placeholder="Search by name or email…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
+      {loading ? (
+        <div className="bg-surface-white border border-border-subtle rounded-xl p-10 text-center text-muted text-sm animate-pulse">Loading…</div>
+      ) : participants.length === 0 ? (
+        <div className="bg-surface-white border border-border-subtle rounded-xl p-10 text-center">
+          <Users className="w-8 h-8 text-muted mx-auto mb-2" />
+          <p className="text-muted text-sm">No participants found.</p>
+        </div>
+      ) : (
+        <div className="bg-surface-white border border-border-subtle rounded-xl overflow-hidden shadow-subtle">
+          <table className="min-w-full divide-y divide-border-subtle text-sm">
+            <thead className="bg-surface-soft">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-muted uppercase tracking-wider">Name</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-muted uppercase tracking-wider">Email</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-muted uppercase tracking-wider">Institution</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-muted uppercase tracking-wider">Phone</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-muted uppercase tracking-wider">Joined</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-subtle">
+              {participants.map((p) => (
+                <tr key={p.id} className="hover:bg-surface-soft/50 transition-colors">
+                  <td className="px-4 py-3 font-medium text-graphite">{p.name}</td>
+                  <td className="px-4 py-3 text-muted">{p.email}</td>
+                  <td className="px-4 py-3 text-muted">{p.institution || '—'}</td>
+                  <td className="px-4 py-3 text-muted">{p.phone || '—'}</td>
+                  <td className="px-4 py-3 text-muted">{formatDate(p.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
-

@@ -1,112 +1,60 @@
 
-import express from 'express'
-
+import express from 'express';
 const router = express.Router();
 
-import * as  hackathonController from "../controllers/hackathon.controller.js";
-import * as registrationController from "../controllers/registration.controller.js"
-import * as submissionController  from "../controllers/submission.controller.js"
+import * as hackathonController from '../controllers/hackathon.controller.js';
+import * as criteriaController from '../controllers/criteria.controller.js';
+import requireAuth from '../middleware/requireAuth.js';
+import requireRole from '../middleware/requireRole.js';
 
-import requireAuth from "../middleware/requireAuth.js"
-import requireRole from "../middleware/requireRole.js"
-
-// Create hackathon (Admin only)
-router.post(
-    "/",
-    requireAuth,
-    requireRole("admin"),
-    hackathonController.createHackathon
-);
-
-router.get(
-    "/created-by-me",
-    requireAuth,
-    requireRole("admin"),
+// --- Admin-only routes (must come before /:hackathonId to avoid clash) ---
+router.get('/admin/created-by-me',
+    requireAuth, requireRole('admin'),
     hackathonController.getMyHackathons
 );
 
+// --- Public routes ---
+router.get('/', hackathonController.getAllHackathons);
+router.get('/:hackathonId', hackathonController.getHackathonById);
 
-// Fetch hackathons joined by logged-in candidate
-router.get(
-    "/my-registrations",
+// --- Admin CRUD ---
+router.post('/',
+    requireAuth, requireRole('admin'),
+    hackathonController.createHackathon
+);
+router.put('/:hackathonId',
+    requireAuth, requireRole('admin'),
+    hackathonController.editHackathon
+);
+router.patch('/:hackathonId/status',
+    requireAuth, requireRole('admin'),
+    hackathonController.updatePublishedStatus
+);
+router.delete('/:hackathonId',
+    requireAuth, requireRole('admin'),
+    hackathonController.deleteHackathon
+);
+router.get('/:hackathonId/registrations',
+    requireAuth, requireRole('admin'),
+    hackathonController.getHackathonRegistrations
+);
+
+// --- Evaluation Criteria (read by anyone logged in, write by admin) ---
+router.get('/:hackathonId/criteria',
     requireAuth,
-    requireRole("candidate"),
-    registrationController.getMyRegistrations
+    criteriaController.getCriteria
 );
-
-// Register individually
-router.post(
-    "/:hackathonId/register",
-    requireAuth,
-    requireRole("candidate"),
-    registrationController.registerIndividual
+router.post('/:hackathonId/criteria',
+    requireAuth, requireRole('admin'),
+    criteriaController.addCriterion
 );
-
-// Create a team
-router.post(
-    "/:hackathonId/teams",
-    requireAuth,
-    requireRole("candidate"),
-    registrationController.createTeam
+router.put('/:hackathonId/criteria/:criterionId',
+    requireAuth, requireRole('admin'),
+    criteriaController.updateCriterion
 );
-
-// View teams
-router.get(
-    "/:hackathonId/teams",
-    requireAuth,
-    requireRole("candidate"),
-    registrationController.getTeams
+router.delete('/:hackathonId/criteria/:criterionId',
+    requireAuth, requireRole('admin'),
+    criteriaController.deleteCriterion
 );
-
-// Join an existing team
-router.post(
-    "/:hackathonId/teams/:entryId/join",
-    requireAuth,
-    requireRole("candidate"),
-    registrationController.joinTeam
-);
-
-
-// Fetch all hackathons (Public)
-router.get(
-    "/",
-    hackathonController.getAllHackathons
-);
-
-router.get(
-    "/:hackathonId/leaderboard",
-    submissionController.getLeaderboard
-);
-
-router.get(
-    "/:hackathonId/submissions",
-    requireAuth,
-    requireRole("admin"),
-    submissionController.getHackathonSubmissions
-);
-
-router.patch(
-    "/:hackathonId/submissions/:submissionId/grade",
-    requireAuth,
-    requireRole("admin"),
-    submissionController.gradeSubmission
-);
-
-// Level 1 screening submission
-router.post(
-    "/:hackathonId/entries/:entryId/submissions/screening",
-    requireAuth,
-    requireRole("candidate"),
-    submissionController.submitScreening
-);
-
-// Level 2 final submission
-router.post(
-    "/:hackathonId/entries/:entryId/submissions/final",
-    requireAuth,
-    requireRole("candidate"),
-    submissionController.submitFinal
-);
-
 
 export default router;

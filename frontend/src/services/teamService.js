@@ -1,101 +1,86 @@
-import apiClient from './api';
-import { mockTeams } from '../data/mockData';
+import apiClient from './api.js';
 
-let localTeams = [...mockTeams];
+export async function createTeam(data) {
+  const res = await apiClient.post('/teams', data);
+  return res.team || res;
+}
 
-export const teamService = {
-  async getByHackathon(hackathonId) {
-    try {
-      const data = await apiClient.get('/teams', { params: { hackathonId } });
-      return data;
-    } catch {
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          resolve(localTeams.filter((t) => t.hackathonId === hackathonId));
-        }, 150);
-      });
-    }
-  },
+export async function getMyTeams() {
+  const res = await apiClient.get('/teams/my-teams');
+  return res.teams || [];
+}
 
-  async getById(id) {
-    try {
-      const data = await apiClient.get(`/teams/${id}`);
-      return data;
-    } catch {
-      return new Promise((resolve, reject) => {
-        setTimeout(() => {
-          const found = localTeams.find((t) => t.id === id);
-          if (found) resolve({ ...found });
-          else reject(new Error('Team not found'));
-        }, 150);
-      });
-    }
-  },
+export async function browseTeams(params = {}) {
+  const res = await apiClient.get('/teams/browse', { params });
+  return res.teams || [];
+}
 
-  async createTeam(payload) {
-    try {
-      const data = await apiClient.post('/teams', payload);
-      return data;
-    } catch {
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
-          const newTeam = {
-            id: `team-${Date.now()}`,
-            joinCode: `HG-${randomCode}`,
-            createdAt: new Date().toISOString(),
-            status: 'registered',
-            level1Qualified: false,
-            rank: localTeams.length + 1,
-            members: [
-              {
-                id: payload.leaderId || 'usr-part-01',
-                name: payload.leaderName || 'Current User',
-                role: 'Team Leader',
-                email: 'user@example.com',
-                avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
-              },
-            ],
-            ...payload,
-          };
-          localTeams = [newTeam, ...localTeams];
-          resolve(newTeam);
-        }, 250);
-      });
-    }
-  },
+export async function requestToJoinTeam(teamId, message = '') {
+  return apiClient.post(`/teams/${teamId}/join-request`, { message });
+}
 
-  async joinTeamByCode(joinCode, user) {
-    try {
-      const data = await apiClient.post('/teams/join', { joinCode });
-      return data;
-    } catch {
-      return new Promise((resolve, reject) => {
-        setTimeout(() => {
-          const target = localTeams.find(
-            (t) => t.joinCode.trim().toUpperCase() === joinCode.trim().toUpperCase()
-          );
-          if (!target) {
-            return reject(new Error('Invalid team join code. Please verify the 6-character code with your team lead.'));
-          }
-          if (target.members.length >= 4) {
-            return reject(new Error('Team has already reached maximum capacity of 4 members.'));
-          }
-          const alreadyMember = target.members.some((m) => m.id === user.id);
-          if (alreadyMember) {
-            return resolve(target);
-          }
-          target.members.push({
-            id: user.id,
-            name: user.name,
-            role: 'Member',
-            email: user.email,
-            avatar: user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
-          });
-          resolve({ ...target });
-        }, 300);
-      });
-    }
-  },
+export async function respondToJoinRequest(teamId, requestId, action) {
+  return apiClient.post(`/teams/${teamId}/join-requests/${requestId}/respond`, { action });
+}
+
+export async function getTeamById(teamId) {
+  const res = await apiClient.get(`/teams/${teamId}`);
+  return res.team || res;
+}
+
+export async function inviteMember(teamId, email) {
+  return apiClient.post(`/teams/${teamId}/invite`, { email });
+}
+
+export async function cancelInvitation(teamId, inviteId) {
+  return apiClient.delete(`/teams/${teamId}/invite/${inviteId}`);
+}
+
+export async function enrollTeam(teamId, hackathonId) {
+  return apiClient.post(`/teams/${teamId}/enroll/${hackathonId}`);
+}
+
+export async function removeMember(teamId, userId) {
+  return apiClient.delete(`/teams/${teamId}/members/${userId}`);
+}
+
+export async function getMyInvitations() {
+  const res = await apiClient.get('/teams/invitations');
+  return res.invitations || [];
+}
+
+export async function acceptInvitation(token) {
+  return apiClient.post(`/teams/invitations/${token}/accept`);
+}
+
+export async function rejectInvitation(token) {
+  return apiClient.post(`/teams/invitations/${token}/reject`);
+}
+
+export async function acceptInvitationById(inviteId) {
+  return apiClient.post(`/teams/invitations/${inviteId}/accept-by-id`);
+}
+
+export async function rejectInvitationById(inviteId) {
+  return apiClient.post(`/teams/invitations/${inviteId}/reject-by-id`);
+}
+
+const teamService = {
+  createTeam,
+  getMyTeams,
+  browseTeams,
+  requestToJoinTeam,
+  respondToJoinRequest,
+  getTeamById,
+  inviteMember,
+  cancelInvitation,
+  enrollTeam,
+  removeMember,
+  getMyInvitations,
+  acceptInvitation,
+  rejectInvitation,
+  acceptInvitationById,
+  rejectInvitationById,
 };
 
+export default teamService;

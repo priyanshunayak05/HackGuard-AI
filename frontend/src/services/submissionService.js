@@ -1,108 +1,113 @@
-import apiClient from './api';
-import { mockSubmissions } from '../data/mockData';
+import apiClient from './api.js';
 
-let localSubmissions = [...mockSubmissions];
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
-export const submissionService = {
-  async getSubmissions(hackathonId, stage = null) {
+export async function submitProject(data) {
+  const res = await apiClient.post('/submissions', data);
+  return res.submission || res;
+}
+
+/**
+ * Submit project and stream live sandbox terminal logs via SSE.
+ */
+export async function submitProjectStream(data, { onLog } = {}) {
+  const token = localStorage.getItem('hackguard_token');
+  const response = await fetch(`${API_BASE}/submissions/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    let errMsg = `HTTP ${response.status}`;
     try {
-      const params = {};
-      if (hackathonId) params.hackathonId = hackathonId;
-      if (stage) params.stage = stage;
-      const data = await apiClient.get('/submissions', { params });
-      return data;
-    } catch {
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          let list = [...localSubmissions];
-          if (hackathonId) list = list.filter((s) => s.hackathonId === hackathonId);
-          if (stage) list = list.filter((s) => s.stage === stage);
-          resolve(list);
-        }, 150);
-      });
-    }
-  },
+      const json = await response.json();
+      errMsg = json.message || errMsg;
+    } catch { /* ignore */ }
+    throw new Error(errMsg);
+  }
 
-  async getById(id) {
-    try {
-      const data = await apiClient.get(`/submissions/${id}`);
-      return data;
-    } catch {
-      return new Promise((resolve, reject) => {
-        setTimeout(() => {
-          const found = localSubmissions.find((s) => s.id === id);
-          if (found) resolve({ ...found });
-          else reject(new Error('Submission not found'));
-        }, 150);
-      });
-    }
-  },
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('text/event-stream')) {
+    const json = await response.json();
+    return json.submission || json;
+  }
 
-  async submitLevel1(formData) {
-    try {
-      const data = await apiClient.post('/submissions/level-1', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      return data;
-    } catch {
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          const newSub = {
-            id: `sub-l1-${Date.now().toString().slice(-4)}`,
-            stage: 'level_1',
-            status: 'submitted',
-            submittedAt: new Date().toISOString(),
-            overallScore: null,
-            qualified: false,
-            deckFileName: formData.deckFile?.name || 'PitchDeck.pdf',
-            deckFileSize: formData.deckFile?.size || 3500000,
-            videoFileName: formData.videoFile?.name || 'IntroVideo.mp4',
-            videoFileSize: formData.videoFile?.size || 25000000,
-            videoDuration: 180,
-            ...formData,
-          };
-          localSubmissions = [newSub, ...localSubmissions];
-          resolve(newSub);
-        }, 400);
-      });
-    }
-  },
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalSubmission = null;
 
-  async submitLevel2(formData) {
-    try {
-      const data = await apiClient.post('/submissions/level-2', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      return data;
-    } catch {
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          const newSub = {
-            id: `sub-l2-${Date.now().toString().slice(-4)}`,
-            stage: 'level_2',
-            status: 'docker_running',
-            submittedAt: new Date().toISOString(),
-            archiveFileName: formData.archiveFile?.name || 'project-source.zip',
-            archiveFileSize: formData.archiveFile?.size || 8500000,
-            dockerExecution: {
-              status: 'running',
-              testsTotal: 25,
-              testsPassed: 0,
-              testsFailed: 0,
-              logs: ['[HACKGUARD-RUNNER] Initializing isolated Docker worker...', '[CARGO BUILD] Compiling packages...'],
-            },
-            plagiarism: {
-              similarityPercentage: 8.5,
-              riskLevel: 'low',
-              status: 'scanning',
-            },
-            ...formData,
-          };
-          localSubmissions = [newSub, ...localSubmissions];
-          resolve(newSub);
-        }, 500);
-      });
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const chunks = buffer.split('\n\n');
+    buffer = chunks.pop() || '';
+
+    for (const chunk of chunks) {
+      const line = chunk.trim();
+      if (!line.startsWith('data:')) continue;
+      const payload = JSON.parse(line.slice(5).trim());
+      if (payload.type === 'log' && onLog) {
+        onLog(payload.line);
+      } else if (payload.type === 'error') {
+        throw new Error(payload.message || 'Evaluation failed');
+      } else if (payload.type === 'done') {
+        finalSubmission = payload.submission;
+      }
     }
-  },
+  }
+
+  return finalSubmission;
+}
+
+export async function getMySubmissions() {
+  const res = await apiClient.get('/submissions/my');
+  return res.submissions || [];
+}
+
+export async function getSubmissionDetail(submissionId) {
+  return apiClient.get(`/submissions/${submissionId}`);
+}
+
+export async function getHackathonSubmissions(hackathonId) {
+  const res = await apiClient.get(`/submissions/hackathon/${hackathonId}`);
+  return res.submissions || [];
+}
+
+export async function reEvaluateSubmission(submissionId) {
+  const res = await apiClient.post(`/submissions/${submissionId}/re-evaluate`);
+  return res.submission || res;
+}
+
+export async function updateSubmissionScores(submissionId, data) {
+  const res = await apiClient.put(`/submissions/${submissionId}/scores`, data);
+  return res.submission || res;
+}
+
+export async function publishHackathonResults(hackathonId) {
+  return apiClient.post(`/submissions/hackathon/${hackathonId}/publish`);
+}
+
+export async function getHackathonLeaderboard(hackathonId) {
+  return apiClient.get(`/submissions/hackathon/${hackathonId}/leaderboard`);
+}
+
+const submissionService = {
+  submitProject,
+  submitProjectStream,
+  getMySubmissions,
+  getSubmissionDetail,
+  getHackathonSubmissions,
+  reEvaluateSubmission,
+  updateSubmissionScores,
+  publishHackathonResults,
+  getHackathonLeaderboard,
 };
 
+export default submissionService;

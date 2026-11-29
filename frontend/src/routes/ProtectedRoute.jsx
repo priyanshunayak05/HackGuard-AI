@@ -6,8 +6,7 @@ import { useAuth } from "../context/AuthContext";
 const ROLE_HOME = {
     admin: "/admin",
     candidate: "/participant",
-    participant: "/participant",
-    judge: "/judge"
+    participant: "/participant"
 };
 
 export default function ProtectedRoute({ allowedRoles }) {

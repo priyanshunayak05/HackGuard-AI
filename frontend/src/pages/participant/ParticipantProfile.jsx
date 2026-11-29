@@ -1,91 +1,124 @@
-import React, { useState } from 'react';
-import Input from '../../components/common/Input';
-import Button from '../../components/common/Button';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import apiClient from '../../services/api';
 import { useToast } from '../../components/common/Toast';
-import { User, Mail, Building, GitBranch, Save } from 'lucide-react';
+import { Mail, Phone, Building, User, Save } from 'lucide-react';
+
+const inputClass = "w-full px-3 py-2 text-sm border border-border-subtle rounded-lg bg-surface-white text-graphite focus:outline-none focus:ring-2 focus:ring-signal-blue/30 focus:border-signal-blue transition";
 
 export default function ParticipantProfile() {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const { toast } = useToast();
-  const [loading, setLoading] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [institution, setInstitution] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const [profile, setProfile] = useState({
-    name: user.name,
-    email: user.email,
-    title: user.title || 'Lead Systems Engineer',
-    institution: user.institution || 'Institute of Advanced Computing',
-    githubHandle: 'alex-rivera-dev',
-  });
+  useEffect(() => {
+    if (user) {
+      setName(user.name || '');
+      setPhone(user.phone || '');
+      setInstitution(user.institution || '');
+    }
+  }, [user]);
 
-  const handleSave = (e) => {
+  if (!user) {
+    return <div className="text-center py-16 text-muted text-sm">Loading profile…</div>;
+  }
+
+  async function handleSubmit(e) {
     e.preventDefault();
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      toast('Profile preferences updated.', 'success');
-    }, 400);
-  };
+    setSaving(true);
+    setError('');
+    try {
+      const res = await apiClient.put('/auth/profile', { name, phone, institution });
+      if (res.user) {
+        updateUser(res.user);
+      }
+      toast('Profile updated successfully.', 'success');
+    } catch (err) {
+      setError(err.message || 'Failed to update profile.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <div className="space-y-6 max-w-2xl mx-auto">
-      <div className="pb-4 border-b border-border-subtle">
-        <h2 className="text-lg font-bold text-graphite tracking-tight">Competitor Profile & Credentials</h2>
-        <p className="text-xs text-muted">Manage your identity, academic verification, and GitHub repository links</p>
+    <div className="space-y-5 max-w-lg">
+      <div>
+        <h1 className="text-lg font-bold text-graphite">My Profile</h1>
+        <p className="text-sm text-muted">Manage your participant account details.</p>
       </div>
 
-      <form onSubmit={handleSave} className="bg-surface-white border border-border-subtle rounded-xl p-6 shadow-subtle space-y-4">
-        <div className="flex items-center gap-4 pb-4 border-b border-border-subtle">
-          <img
-            src={user.avatar}
-            alt={user.name}
-            className="w-14 h-14 rounded-full object-cover border-2 border-border-subtle"
-          />
+      <div className="bg-surface-white border border-border-subtle rounded-xl p-5 shadow-subtle space-y-5">
+        <div className="flex items-center gap-4">
+          <div className="w-16 h-16 rounded-full bg-signal-blue-light flex items-center justify-center text-signal-blue text-2xl font-bold">
+            {user.name?.charAt(0)?.toUpperCase() || 'U'}
+          </div>
           <div>
-            <div className="font-bold text-graphite text-base">{user.name}</div>
-            <div className="text-xs text-muted font-mono">{user.role.toUpperCase()} ACCOUNT</div>
+            <div className="text-base font-semibold text-graphite">{user.name}</div>
+            <div className="text-xs text-muted flex items-center gap-1.5 mt-0.5">
+              <Mail className="w-3.5 h-3.5" /> {user.email}
+            </div>
           </div>
         </div>
 
-        <Input
-          label="Full Name"
-          value={profile.name}
-          onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-        />
+        <form onSubmit={handleSubmit} className="border-t border-border-subtle pt-4 space-y-4">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-graphite flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-muted" /> Full Name *
+            </label>
+            <input
+              className={inputClass}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={120}
+            />
+          </div>
 
-        <Input
-          label="Institutional Email"
-          type="email"
-          value={profile.email}
-          onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-        />
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-graphite flex items-center gap-1.5">
+              <Phone className="w-3.5 h-3.5 text-muted" /> Phone Number
+            </label>
+            <input
+              className={inputClass}
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              maxLength={30}
+            />
+          </div>
 
-        <Input
-          label="Professional / Academic Title"
-          value={profile.title}
-          onChange={(e) => setProfile({ ...profile, title: e.target.value })}
-        />
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-graphite flex items-center gap-1.5">
+              <Building className="w-3.5 h-3.5 text-muted" /> College / Institution
+            </label>
+            <input
+              className={inputClass}
+              value={institution}
+              onChange={(e) => setInstitution(e.target.value)}
+              maxLength={200}
+            />
+          </div>
 
-        <Input
-          label="University / Organization"
-          value={profile.institution}
-          onChange={(e) => setProfile({ ...profile, institution: e.target.value })}
-        />
+          {error && (
+            <p className="text-xs text-red-500 bg-red-50 border border-red-200 rounded-lg p-2.5">
+              {error}
+            </p>
+          )}
 
-        <Input
-          label="GitHub Username"
-          value={profile.githubHandle}
-          onChange={(e) => setProfile({ ...profile, githubHandle: e.target.value })}
-          helperText="Used for automated SSH key signature checks"
-        />
-
-        <div className="pt-2 flex justify-end">
-          <Button type="submit" variant="primary" loading={loading} icon={Save}>
-            Save Changes
-          </Button>
-        </div>
-      </form>
+          <button
+            type="submit"
+            disabled={saving}
+            className="flex items-center gap-2 px-4 py-2 bg-signal-blue text-white text-sm font-medium rounded-lg hover:bg-signal-blue/90 disabled:opacity-60 transition-colors"
+          >
+            <Save className="w-4 h-4" />
+            {saving ? 'Saving…' : 'Save Changes'}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
-

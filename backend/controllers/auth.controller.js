@@ -113,20 +113,20 @@ async function signupCandidate(req, res) {
     return registerUser(req, res, "candidate");
 }
 
-// Protected registration: admins can create admin/judge accounts
+// Protected registration: admins can create additional admin accounts
 async function createStaffAccount(req, res) {
     const { role } = req.body || {};
 
-    if (!["admin", "judge"].includes(role)) {
+    if (role !== "admin") {
         return res.status(400).json({
-            message: "Staff role must be admin or judge"
+            message: "Staff role must be admin"
         });
     }
 
-    return registerUser(req, res, role);
+    return registerUser(req, res, "admin");
 }
 
-// Login supports all three roles
+// Login supports admin and candidate roles
 async function login(req, res) {
     try {
         const { email, password } = req.body || {};
@@ -221,9 +221,52 @@ async function getMe(req, res) {
     }
 }
 
+async function updateProfile(req, res) {
+    try {
+        const { name, phone, institution } = req.body || {};
+
+        const cleanName = typeof name === "string" ? name.trim() : "";
+        const cleanPhone = typeof phone === "string" ? phone.trim() : "";
+        const cleanInstitution = typeof institution === "string" ? institution.trim() : "";
+
+        if (!cleanName || cleanName.length > 120) {
+            return res.status(400).json({ message: "Valid name is required (max 120 characters)" });
+        }
+        if (cleanPhone && (cleanPhone.length > 30 || cleanPhone.replace(/\D/g, "").length < 7)) {
+            return res.status(400).json({ message: "Please provide a valid phone number" });
+        }
+        if (cleanInstitution.length > 200) {
+            return res.status(400).json({ message: "Institution must be 200 characters or fewer" });
+        }
+
+        const result = await pool.query(
+            `UPDATE users
+             SET name = $1,
+                 phone_number = COALESCE(NULLIF($2, ''), phone_number),
+                 institution = NULLIF($3, '')
+             WHERE id = $4
+             RETURNING id, name, email, phone_number, institution, role, created_at`,
+            [cleanName, cleanPhone, cleanInstitution, req.user.id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        return res.status(200).json({
+            message: "Profile updated successfully",
+            user: publicUser(result.rows[0])
+        });
+    } catch (error) {
+        console.error("Update profile error:", error);
+        return res.status(500).json({ message: "Internal server error" });
+    }
+}
+
 export {
     signupCandidate,
     createStaffAccount,
     login,
-    getMe
+    getMe,
+    updateProfile
 };

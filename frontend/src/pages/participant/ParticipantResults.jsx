@@ -1,73 +1,145 @@
-import React, { useState } from 'react';
-import AIAnalysisReport from '../../components/evaluation/AIAnalysisReport';
-import CodeExecutionTerminal from '../../components/evaluation/CodeExecutionTerminal';
-import PlagiarismComparisonView from '../../components/evaluation/PlagiarismComparisonView';
-import Tabs from '../../components/common/Tabs';
-import StatusBadge from '../../components/brand/StatusBadge';
-import { useAuth } from '../../context/AuthContext';
-import { useHackathon } from '../../context/HackathonContext';
-import { Sparkles, Terminal, ShieldCheck, Scale, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import submissionService from '../../services/submissionService';
+import { ShieldCheck, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
 
 export default function ParticipantResults() {
-  const { user } = useAuth();
-  const { teams, submissions, activeHackathon } = useHackathon();
+  const [submissions, setSubmissions] = useState([]);
+  const [selectedDetail, setSelectedDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const myTeam = teams.find((t) => t.id === user.teamId) || teams[0];
-  const myL1Sub = submissions.find((s) => s.teamId === myTeam.id && s.stage === 'level_1');
-  const myL2Sub = submissions.find((s) => s.teamId === myTeam.id && s.stage === 'level_2') || submissions[1]; // fallback sample
+  useEffect(() => {
+    submissionService.getMySubmissions()
+      .then(async (subs) => {
+        setSubmissions(subs);
+        const firstPublished = subs.find((s) => s.isPublished);
+        if (firstPublished) {
+          const detail = await submissionService.getSubmissionDetail(firstPublished.id);
+          setSelectedDetail(detail);
+        }
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
-  const [activeTab, setActiveTab] = useState('ai_report');
-
-  const tabs = [
-    { id: 'ai_report', label: 'AI Evaluation Report', icon: Sparkles },
-    { id: 'sandbox_logs', label: 'Docker Sandbox & Test Logs', icon: Terminal },
-    { id: 'plagiarism_audit', label: 'AST Plagiarism Integrity', icon: ShieldCheck },
-  ];
+  async function selectSub(id) {
+    const detail = await submissionService.getSubmissionDetail(id);
+    setSelectedDetail(detail);
+  }
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Top Header */}
-      <div className="pb-4 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-graphite tracking-tight">
-              Evaluation & Assessment Results
-            </h2>
-            <StatusBadge status={myL2Sub?.status || 'evaluated'} size="xs" />
-          </div>
-          <p className="text-xs text-muted mt-0.5">
-            Team: <span className="font-semibold text-graphite">{myTeam.name}</span> · Project: <span className="font-semibold text-slate-deep">{myTeam.projectTitle}</span>
-          </p>
-        </div>
-
-        {/* Score Card */}
-        <div className="flex items-baseline gap-3 bg-surface-white border border-border-subtle rounded-xl p-3 px-5 shadow-subtle font-mono">
-          <div className="text-left">
-            <div className="text-[10px] text-muted uppercase">WEIGHTED TOTAL</div>
-            <div className="text-2xl font-bold text-signal-blue tabular-nums">
-              {myTeam.level2Score || 90.7}
-            </div>
-          </div>
-          <div className="text-xs text-muted">/ 100</div>
-        </div>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-lg font-bold text-graphite">Evaluation Results</h1>
+        <p className="text-sm text-muted">View automated AI evaluation reports and final published scores.</p>
       </div>
 
-      {/* Tabs */}
-      <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} variant="pill" />
+      {loading ? (
+        <div className="bg-surface-white border border-border-subtle rounded-xl p-10 text-center text-muted text-sm">Loading…</div>
+      ) : submissions.length === 0 ? (
+        <div className="bg-surface-white border border-border-subtle rounded-xl p-10 text-center">
+          <ShieldCheck className="w-8 h-8 text-muted mx-auto mb-2" />
+          <p className="text-muted text-sm">No submissions found. Submit your repository first.</p>
+        </div>
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-5">
+          {/* Submission list */}
+          <div className="space-y-2">
+            {submissions.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => selectSub(s.id)}
+                className={`w-full text-left p-4 rounded-xl border transition-colors ${
+                  selectedDetail?.submission?.id === s.id
+                    ? 'bg-signal-blue-light/50 border-signal-blue'
+                    : 'bg-surface-white border-border-subtle hover:bg-surface-soft'
+                }`}
+              >
+                <div className="font-semibold text-sm text-graphite">{s.projectTitle}</div>
+                <div className="text-xs text-muted mt-0.5">{s.hackathonName} · {s.teamName}</div>
+                <div className="mt-2 flex items-center justify-between text-xs">
+                  <span className={s.isPublished ? 'text-brand-success font-semibold' : 'text-amber-600 font-semibold'}>
+                    {s.isPublished ? 'Published' : 'Awaiting Publish'}
+                  </span>
+                  {s.isPublished && s.finalScore !== null && (
+                    <span className="font-bold text-graphite">{s.finalScore} / 100</span>
+                  )}
+                </div>
+              </button>
+            ))}
+          </div>
 
-      {/* Content */}
-      {activeTab === 'ai_report' && myL2Sub?.aiEvaluation && (
-        <AIAnalysisReport aiEvaluation={myL2Sub.aiEvaluation} submission={myL2Sub} />
-      )}
+          {/* Detail Report */}
+          <div className="lg:col-span-2">
+            {!selectedDetail ? (
+              <div className="bg-surface-white border border-border-subtle rounded-xl p-10 text-center text-muted text-sm">
+                Select a submission to view its evaluation report.
+              </div>
+            ) : !selectedDetail.submission.isPublished ? (
+              <div className="bg-surface-white border border-border-subtle rounded-xl p-10 text-center space-y-2">
+                <Clock className="w-8 h-8 text-amber-500 mx-auto" />
+                <h3 className="font-semibold text-graphite text-sm">Evaluation Completed — Results Not Published Yet</h3>
+                <p className="text-xs text-muted max-w-md mx-auto">
+                  Your repository has been inspected by the automated engine. Detailed scores and feedback will appear here once the organizer publishes final results.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="bg-surface-white border border-border-subtle rounded-xl p-5 shadow-subtle flex items-center justify-between">
+                  <div>
+                    <h2 className="font-bold text-graphite text-base">{selectedDetail.submission.projectTitle}</h2>
+                    <p className="text-xs text-muted">{selectedDetail.submission.hackathonName}</p>
+                    {selectedDetail.submission.adminFeedback && (
+                      <p className="text-xs text-graphite mt-2 bg-surface-soft p-2.5 rounded border border-border-subtle">
+                        <strong>Organizer Feedback:</strong> {selectedDetail.submission.adminFeedback}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs text-muted uppercase font-semibold">Final Score</div>
+                    <div className="text-3xl font-bold text-signal-blue">{selectedDetail.submission.finalScore}</div>
+                    <div className="text-xs text-muted">AI Score: {selectedDetail.submission.aiTotalScore}</div>
+                  </div>
+                </div>
 
-      {activeTab === 'sandbox_logs' && myL2Sub?.dockerExecution && (
-        <CodeExecutionTerminal execution={myL2Sub.dockerExecution} />
-      )}
-
-      {activeTab === 'plagiarism_audit' && myL2Sub?.plagiarism && (
-        <PlagiarismComparisonView plagiarism={myL2Sub.plagiarism} teamName={myTeam.name} />
+                {/* Criteria Breakdown */}
+                <div className="space-y-3">
+                  {selectedDetail.reports.map((r) => (
+                    <div key={r.id} className="bg-surface-white border border-border-subtle rounded-xl p-4 shadow-subtle space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="font-semibold text-sm text-graphite">{r.criterionName}</span>
+                          <span className="ml-2 text-xs text-muted">Weight: {r.weight}%</span>
+                        </div>
+                        <span className="font-bold text-sm text-graphite">
+                          {r.finalScore} / {r.maxMarks}
+                        </span>
+                      </div>
+                      {r.summary && <p className="text-xs text-muted">{r.summary}</p>}
+                      {r.strengths?.length > 0 && (
+                        <div className="text-xs text-green-700 space-y-0.5">
+                          {r.strengths.map((st, idx) => (
+                            <div key={idx} className="flex items-start gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {st}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {r.issues?.length > 0 && (
+                        <div className="text-xs text-amber-700 space-y-0.5">
+                          {r.issues.map((iss, idx) => (
+                            <div key={idx} className="flex items-start gap-1.5">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {iss}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
 }
-
