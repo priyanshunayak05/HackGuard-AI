@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import submissionService from '../../services/submissionService';
 import { ShieldCheck, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
+import SubmissionLLMPanel from '../../components/llm/SubmissionLLMPanel';
 
 export default function ParticipantResults() {
   const [submissions, setSubmissions] = useState([]);
@@ -11,9 +12,9 @@ export default function ParticipantResults() {
     submissionService.getMySubmissions()
       .then(async (subs) => {
         setSubmissions(subs);
-        const firstPublished = subs.find((s) => s.isPublished);
-        if (firstPublished) {
-          const detail = await submissionService.getSubmissionDetail(firstPublished.id);
+        const first = subs.find((s) => s.isPublished) || subs.find((s) => s.status === 'evaluated');
+        if (first) {
+          const detail = await submissionService.getSubmissionDetail(first.id);
           setSelectedDetail(detail);
         }
       })
@@ -59,9 +60,11 @@ export default function ParticipantResults() {
                   <span className={s.isPublished ? 'text-brand-success font-semibold' : 'text-amber-600 font-semibold'}>
                     {s.isPublished ? 'Published' : 'Awaiting Publish'}
                   </span>
-                  {s.isPublished && s.finalScore !== null && (
+                  {s.isPublished && s.finalScore !== null ? (
                     <span className="font-bold text-graphite">{s.finalScore} / 100</span>
-                  )}
+                  ) : s.aiTotalScore !== null ? (
+                    <span className="font-bold text-graphite">AI: {s.aiTotalScore} / 100</span>
+                  ) : null}
                 </div>
               </button>
             ))}
@@ -73,12 +76,12 @@ export default function ParticipantResults() {
               <div className="bg-surface-white border border-border-subtle rounded-xl p-10 text-center text-muted text-sm">
                 Select a submission to view its evaluation report.
               </div>
-            ) : !selectedDetail.submission.isPublished ? (
+            ) : !selectedDetail.submission.isPublished && selectedDetail.submission.aiTotalScore === null ? (
               <div className="bg-surface-white border border-border-subtle rounded-xl p-10 text-center space-y-2">
                 <Clock className="w-8 h-8 text-amber-500 mx-auto" />
-                <h3 className="font-semibold text-graphite text-sm">Evaluation Completed — Results Not Published Yet</h3>
+                <h3 className="font-semibold text-graphite text-sm">Evaluation not finished yet</h3>
                 <p className="text-xs text-muted max-w-md mx-auto">
-                  Your repository has been inspected by the automated engine. Detailed scores and feedback will appear here once the organizer publishes final results.
+                  The score and report will appear here as soon as the evaluation completes.
                 </p>
               </div>
             ) : (
@@ -94,11 +97,24 @@ export default function ParticipantResults() {
                     )}
                   </div>
                   <div className="text-right">
-                    <div className="text-xs text-muted uppercase font-semibold">Final Score</div>
-                    <div className="text-3xl font-bold text-signal-blue">{selectedDetail.submission.finalScore}</div>
-                    <div className="text-xs text-muted">AI Score: {selectedDetail.submission.aiTotalScore}</div>
+                    {selectedDetail.submission.isPublished ? (
+                      <>
+                        <div className="text-xs text-muted uppercase font-semibold">Final Score</div>
+                        <div className="text-3xl font-bold text-signal-blue">{selectedDetail.submission.finalScore} <span className="text-sm text-muted">/ 100</span></div>
+                        <div className="text-xs text-muted">AI Score: {selectedDetail.submission.aiTotalScore}</div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="text-xs text-muted uppercase font-semibold">AI Score (provisional)</div>
+                        <div className="text-3xl font-bold text-signal-blue">{selectedDetail.submission.aiTotalScore} <span className="text-sm text-muted">/ 100</span></div>
+                        <div className="text-xs text-amber-600 font-semibold">Final score after organizer publishes</div>
+                      </>
+                    )}
                   </div>
                 </div>
+
+                {/* AI agent report + PDF / image tool results */}
+                {selectedDetail.llm && <SubmissionLLMPanel llm={selectedDetail.llm} />}
 
                 {/* Criteria Breakdown */}
                 <div className="space-y-3">
@@ -111,6 +127,11 @@ export default function ParticipantResults() {
                         </div>
                         <span className="font-bold text-sm text-graphite">
                           {r.finalScore} / {r.maxMarks}
+                          {r.maxMarks - r.finalScore > 0.05 && (
+                            <span className="ml-2 text-xs font-semibold text-red-600">
+                              −{(r.maxMarks - r.finalScore).toFixed(1)} lost
+                            </span>
+                          )}
                         </span>
                       </div>
                       {r.summary && <p className="text-xs text-muted">{r.summary}</p>}
@@ -125,6 +146,7 @@ export default function ParticipantResults() {
                       )}
                       {r.issues?.length > 0 && (
                         <div className="text-xs text-amber-700 space-y-0.5">
+                          <div className="font-semibold">Why marks were deducted:</div>
                           {r.issues.map((iss, idx) => (
                             <div key={idx} className="flex items-start gap-1.5">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {iss}

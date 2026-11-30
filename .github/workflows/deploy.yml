@@ -1,0 +1,29 @@
+name: Deploy HackGuard
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - name: Pull latest code
+        run: |
+          cd ~/HackGuard-AI
+          git fetch origin main
+          git reset --hard origin/main
+
+      - name: Deploy backend
+        run: |
+          cd ~/HackGuard-AI/backend
+          npm ci --omit=dev
+          pm2 restart hackguard-backend
+
+      - name: Deploy frontend
+        run: |
+          cd ~/HackGuard-AI/frontend
+          npm ci
+          pm2 restart hackguard-frontend
+          pm2 save

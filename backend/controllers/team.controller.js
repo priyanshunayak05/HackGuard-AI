@@ -1121,7 +1121,70 @@ async function respondToJoinRequest(req, res) {
     }
 }
 
+// ----------------------------------------------------------------
+// DELETE TEAM (Leader only) — removes the team and everything tied to it
+// ----------------------------------------------------------------
+async function deleteTeam(req, res) {
+    try {
+        const { teamId } = req.params;
+        const userId = req.user.id;
+
+        if (!isValidId(teamId)) {
+            return res.status(400).json({ message: 'Invalid team ID' });
+        }
+
+        const leaderCheck = await pool.query(
+            `SELECT id FROM team_members WHERE team_id = $1 AND user_id = $2 AND is_leader = true`,
+            [teamId, userId]
+        );
+        if (leaderCheck.rows.length === 0) {
+            return res.status(403).json({ message: 'Only the team leader can delete the team' });
+        }
+
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+
+            // Optional tables may not exist (older databases) — never let them break the delete.
+            const tryDelete = async (name, sql) => {
+                await client.query(`SAVEPOINT ${name}`);
+                try {
+                    await client.query(sql, [teamId]);
+                    await client.query(`RELEASE SAVEPOINT ${name}`);
+                } catch (err) {
+                    await client.query(`ROLLBACK TO SAVEPOINT ${name}`);
+                }
+            };
+            const subIds = `(SELECT id FROM submissions WHERE team_id = $1)`;
+
+            await tryDelete('sp_att', `DELETE FROM submission_attachments WHERE submission_id IN ${subIds}`);
+            await tryDelete('sp_ai', `DELETE FROM submission_ai_reports WHERE submission_id IN ${subIds}`);
+            await tryDelete('sp_rep', `DELETE FROM evaluation_reports WHERE submission_id IN ${subIds}`);
+            await tryDelete('sp_insp', `DELETE FROM repo_inspections WHERE submission_id IN ${subIds}`);
+            await tryDelete('sp_sub', `DELETE FROM submissions WHERE team_id = $1`);
+            await tryDelete('sp_reg', `DELETE FROM hackathon_registrations WHERE team_id = $1`);
+            await tryDelete('sp_inv', `DELETE FROM team_invitations WHERE team_id = $1`);
+            await tryDelete('sp_jr', `DELETE FROM team_join_requests WHERE team_id = $1`);
+            await client.query(`DELETE FROM team_members WHERE team_id = $1`, [teamId]);
+            await client.query(`DELETE FROM teams WHERE id = $1`, [teamId]);
+
+            await client.query('COMMIT');
+            return res.status(200).json({ message: 'Team deleted successfully' });
+        } catch (err) {
+            await client.query('ROLLBACK');
+            console.error('Delete team error:', err);
+            return res.status(409).json({ message: 'This team cannot be deleted because other records still depend on it.' });
+        } finally {
+            client.release();
+        }
+    } catch (error) {
+        console.error('Delete team error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
 export {
+    deleteTeam,
     createTeam,
     getMyTeams,
     browseTeams,

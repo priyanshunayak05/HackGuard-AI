@@ -105,6 +105,14 @@ export async function updateSubmissionScores(submissionId, data) {
   return res.submission || res;
 }
 
+export async function publishSubmission(submissionId) {
+  return apiClient.post(`/submissions/${submissionId}/publish`);
+}
+
+export async function unpublishSubmission(submissionId) {
+  return apiClient.post(`/submissions/${submissionId}/unpublish`);
+}
+
 export async function publishHackathonResults(hackathonId) {
   return apiClient.post(`/submissions/hackathon/${hackathonId}/publish`);
 }
@@ -127,6 +135,8 @@ const submissionService = {
   reEvaluateSubmission,
   updateSubmissionScores,
   publishHackathonResults,
+  publishSubmission,
+  unpublishSubmission,
   getHackathonLeaderboard,
 };
 

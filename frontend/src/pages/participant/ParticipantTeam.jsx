@@ -5,7 +5,7 @@ import hackathonService from '../../services/hackathonService';
 import { useToast } from '../../components/common/Toast';
 import {
   PlusCircle, Users, Mail, Trophy, X, UserMinus, ChevronDown, ChevronRight,
-  Search, UserPlus, CheckCircle, XCircle, AlertCircle
+  Search, UserPlus, CheckCircle, XCircle, AlertCircle, Trash2
 } from 'lucide-react';
 
 const inputClass = "w-full px-3 py-2 text-sm border border-border-subtle rounded-lg bg-surface-white text-graphite focus:outline-none focus:ring-2 focus:ring-signal-blue/30 focus:border-signal-blue transition";
@@ -157,6 +157,18 @@ export default function ParticipantTeam() {
       await load();
     } catch (err) {
       toast(err.message || 'Failed to remove member.', 'error');
+    }
+  }
+
+  async function handleDeleteTeam(team) {
+    if (!window.confirm(`Delete team "${team.name}"? This removes the team, its members, enrollments and any submissions. This cannot be undone.`)) return;
+    try {
+      await teamService.deleteTeam(team.id);
+      toast('Team deleted.', 'success');
+      setExpandedTeam(null);
+      await load();
+    } catch (err) {
+      toast(err.message || 'Failed to delete team.', 'error');
     }
   }
 
@@ -469,6 +481,17 @@ export default function ParticipantTeam() {
                                 {enrollMsg[team.id]}
                               </p>
                             )}
+                          </div>
+                        )}
+
+                        {isLeader && (
+                          <div className="pt-3 border-t border-border-subtle flex justify-end">
+                            <button
+                              onClick={() => handleDeleteTeam(team)}
+                              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete Team
+                            </button>
                           </div>
                         )}
 

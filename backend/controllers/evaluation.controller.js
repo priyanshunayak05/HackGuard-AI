@@ -301,9 +301,10 @@ async function getMySubmissions(req, res) {
 
         const submissions = result.rows.map(row => {
             const formatted = formatSubmission(row);
-            // Participants only see final scores once published by Admin
+            // Teams see the AI score right after evaluation (provisional);
+            // the final score and organizer feedback stay hidden until the Admin publishes.
             if (!row.is_published) {
-                formatted.aiTotalScore = null;
+                if (row.status !== 'evaluated') formatted.aiTotalScore = null;
                 formatted.adminOverrideScore = null;
                 formatted.finalScore = null;
                 formatted.adminFeedback = null;
@@ -367,10 +368,12 @@ async function getSubmissionDetail(req, res) {
 
         const formattedSub = formatSubmission(sub);
         const canSeeScores = isAdmin || sub.is_published;
-        const llm = await loadLLMDetail(pool, submissionId, { includeScores: canSeeScores });
+        // Teams may see the provisional AI evaluation (score, per-criterion deductions) once evaluated.
+        const canSeeAiReport = canSeeScores || sub.status === 'evaluated';
+        const llm = await loadLLMDetail(pool, submissionId, { includeScores: canSeeAiReport });
 
         if (!canSeeScores) {
-            formattedSub.aiTotalScore = null;
+            if (!canSeeAiReport) formattedSub.aiTotalScore = null;
             formattedSub.adminOverrideScore = null;
             formattedSub.finalScore = null;
             formattedSub.adminFeedback = null;
@@ -380,7 +383,7 @@ async function getSubmissionDetail(req, res) {
             submission: formattedSub,
             inspection: inspRes.rows[0] || null,
             llm,
-            reports: canSeeScores
+            reports: canSeeAiReport
                 ? reportRes.rows.map(r => ({
                     id: r.id,
                     criterionId: r.criterion_id,
@@ -388,8 +391,8 @@ async function getSubmissionDetail(req, res) {
                     weight: parseFloat(r.weight),
                     maxMarks: parseFloat(r.max_marks),
                     aiScore: parseFloat(r.ai_score),
-                    adminScore: r.admin_score !== null ? parseFloat(r.admin_score) : null,
-                    finalScore: parseFloat(r.final_score),
+                    adminScore: canSeeScores && r.admin_score !== null ? parseFloat(r.admin_score) : null,
+                    finalScore: canSeeScores ? parseFloat(r.final_score) : parseFloat(r.ai_score),
                     summary: r.summary,
                     strengths: r.strengths,
                     issues: r.issues,
@@ -861,7 +864,77 @@ async function getHackathonPlagiarism(req, res) {
     }
 }
 
+// ----------------------------------------------------------------
+// PUBLISH / UNPUBLISH ONE SUBMISSION (Admin, owner only)
+// ----------------------------------------------------------------
+async function setSubmissionPublished(req, res, publish) {
+    try {
+        const { submissionId } = req.params;
+        const adminId = req.user.id;
+
+        if (!isValidId(submissionId)) {
+            return res.status(400).json({ message: 'Invalid submission ID' });
+        }
+
+        const subRes = await pool.query(
+            `SELECT s.id, s.status, s.is_published, h.created_by_admin_id
+             FROM submissions s
+             JOIN hackathons h ON h.id = s.hackathon_id
+             WHERE s.id = $1`,
+            [submissionId]
+        );
+        if (subRes.rows.length === 0) {
+            return res.status(404).json({ message: 'Submission not found' });
+        }
+        const sub = subRes.rows[0];
+        if (String(sub.created_by_admin_id) !== String(adminId)) {
+            return res.status(403).json({ message: 'You do not own this hackathon' });
+        }
+        if (!['evaluated', 'published'].includes(sub.status)) {
+            return res.status(409).json({ message: 'Only evaluated submissions can be published.' });
+        }
+
+        const updated = publish
+            ? await pool.query(
+                `UPDATE submissions
+                 SET is_published = TRUE,
+                     status = 'published',
+                     final_score = COALESCE(admin_override_score, final_score, ai_total_score),
+                     published_at = NOW(),
+                     updated_at = NOW()
+                 WHERE id = $1
+                 RETURNING *`,
+                [submissionId]
+            )
+            : await pool.query(
+                `UPDATE submissions
+                 SET is_published = FALSE,
+                     status = 'evaluated',
+                     published_at = NULL,
+                     updated_at = NOW()
+                 WHERE id = $1
+                 RETURNING *`,
+                [submissionId]
+            );
+
+        return res.status(200).json({
+            message: publish
+                ? 'Result published and saved. The team can now see the score and report.'
+                : 'Result unpublished.',
+            submission: formatSubmission(updated.rows[0])
+        });
+    } catch (error) {
+        console.error('Publish submission error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
+const publishSubmission = (req, res) => setSubmissionPublished(req, res, true);
+const unpublishSubmission = (req, res) => setSubmissionPublished(req, res, false);
+
 export {
+    publishSubmission,
+    unpublishSubmission,
     submitProject,
     submitProjectStream,
     getMySubmissions,

@@ -31,6 +31,10 @@ router.get('/:submissionId', requireAuth, evaluationController.getSubmissionDeta
 // Admin re-runs automated evaluation
 router.post('/:submissionId/re-evaluate', requireAuth, requireRole('admin'), evaluationController.reEvaluateSubmission);
 
+// Admin publishes or unpublishes one evaluated submission
+router.post('/:submissionId/publish', requireAuth, requireRole('admin'), evaluationController.publishSubmission);
+router.post('/:submissionId/unpublish', requireAuth, requireRole('admin'), evaluationController.unpublishSubmission);
+
 // Admin modifies scores & feedback
 router.put('/:submissionId/scores', requireAuth, requireRole('admin'), evaluationController.updateSubmissionScores);
 
