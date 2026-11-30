@@ -44,6 +44,10 @@ export async function removeMember(teamId, userId) {
   return apiClient.delete(`/teams/${teamId}/members/${userId}`);
 }
 
+export async function deleteTeam(teamId) {
+  return apiClient.delete(`/teams/${teamId}`);
+}
+
 export async function getMyInvitations() {
   const res = await apiClient.get('/teams/invitations');
   return res.invitations || [];
@@ -76,6 +80,7 @@ const teamService = {
   cancelInvitation,
   enrollTeam,
   removeMember,
+  deleteTeam,
   getMyInvitations,
   acceptInvitation,
   rejectInvitation,

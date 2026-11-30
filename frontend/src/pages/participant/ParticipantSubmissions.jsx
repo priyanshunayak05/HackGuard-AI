@@ -296,6 +296,51 @@ export default function ParticipantSubmissions() {
         )}
       </div>
 
+      {/* Score + why marks were deducted */}
+      {selectedDetail?.submission?.aiTotalScore != null && (
+        <div className="bg-surface-white border border-border-subtle rounded-xl shadow-subtle p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-graphite">Score & Report — {selectedDetail.submission.projectTitle}</h2>
+              <p className="text-xs text-muted">
+                {selectedDetail.submission.isPublished
+                  ? 'Published by the organizer.'
+                  : 'Provisional AI score. The final score appears once the organizer publishes.'}
+              </p>
+            </div>
+            <div className="text-right">
+              <div className="text-3xl font-bold text-signal-blue">
+                {selectedDetail.submission.isPublished
+                  ? selectedDetail.submission.finalScore
+                  : selectedDetail.submission.aiTotalScore}
+                <span className="text-sm text-muted"> / 100</span>
+              </div>
+            </div>
+          </div>
+          {(selectedDetail.reports || []).map((r) => (
+            <div key={r.id} className="border border-border-subtle rounded-lg p-3 space-y-1.5">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-semibold text-graphite">{r.criterionName}</span>
+                <span className="font-bold text-graphite">
+                  {r.finalScore} / {r.maxMarks}
+                  {r.maxMarks - r.finalScore > 0.05 && (
+                    <span className="ml-2 text-xs text-red-600">−{(r.maxMarks - r.finalScore).toFixed(1)} lost</span>
+                  )}
+                </span>
+              </div>
+              {r.summary && <p className="text-xs text-muted">{r.summary}</p>}
+              {r.strengths?.map((st, i) => (
+                <div key={`s${i}`} className="text-xs text-green-700">✓ {st}</div>
+              ))}
+              {r.issues?.length > 0 && <div className="text-xs font-semibold text-amber-700">Why marks were deducted:</div>}
+              {r.issues?.map((is, i) => (
+                <div key={`i${i}`} className="text-xs text-amber-700">⚠ {is}</div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* AI agent report + PDF / image tool results */}
       {selectedDetail?.llm && <SubmissionLLMPanel llm={selectedDetail.llm} />}
 

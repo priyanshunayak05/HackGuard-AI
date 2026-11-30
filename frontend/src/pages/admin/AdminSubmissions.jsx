@@ -23,6 +23,7 @@ export default function AdminSubmissions() {
   const [saving, setSaving] = useState(false);
   const [reEvaluating, setReEvaluating] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [publishingId, setPublishingId] = useState(null);
 
   useEffect(() => {
     hackathonService.getMyHackathons().then((list) => {
@@ -101,6 +102,28 @@ export default function AdminSubmissions() {
       toast(err.message || 'Re-evaluation failed.', 'error');
     } finally {
       setReEvaluating(false);
+    }
+  }
+
+  async function handlePublishOne(submissionId, publish) {
+    const question = publish
+      ? 'Publish this result? The team will see the final score and the evaluation report.'
+      : 'Unpublish this result? The team will no longer see the score and report.';
+    if (!window.confirm(question)) return;
+    setPublishingId(submissionId);
+    try {
+      if (publish) await submissionService.publishSubmission(submissionId);
+      else await submissionService.unpublishSubmission(submissionId);
+      toast(
+        publish ? 'Result published and saved. The team can now see the score and report.' : 'Result unpublished.',
+        'success'
+      );
+      await loadSubmissions(selectedHackathon);
+      if (detail?.submission.id === submissionId) await openDetail(submissionId);
+    } catch (err) {
+      toast(err.message || 'Could not update the publish status.', 'error');
+    } finally {
+      setPublishingId(null);
     }
   }
 
@@ -196,7 +219,16 @@ export default function AdminSubmissions() {
                       {s.isPublished ? 'YES' : 'NO'}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                    {s.status === 'evaluated' && !s.isPublished && (
+                      <button
+                        onClick={() => handlePublishOne(s.id, true)}
+                        disabled={publishingId === s.id}
+                        className="px-3 py-1.5 text-xs font-semibold bg-brand-success text-white rounded-lg hover:bg-brand-success/90 disabled:opacity-60 transition-colors"
+                      >
+                        {publishingId === s.id ? 'Publishing…' : 'Publish'}
+                      </button>
+                    )}
                     <button
                       onClick={() => openDetail(s.id)}
                       className="px-3 py-1.5 text-xs font-semibold bg-signal-blue-light text-signal-blue rounded-lg hover:bg-blue-100 transition-colors"
@@ -230,6 +262,46 @@ export default function AdminSubmissions() {
               {reEvaluating ? 'Re-evaluating…' : 'Re-run AI Evaluation'}
             </button>
           </div>
+
+          {/* Publish status */}
+          {['evaluated', 'published'].includes(detail.submission.status) && (
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-4 ${
+                detail.submission.isPublished ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200'
+              }`}
+            >
+              <div className="text-xs">
+                <div className="font-semibold text-graphite">
+                  {detail.submission.isPublished
+                    ? 'Published — the team can see the score and report.'
+                    : 'Evaluated — not published yet. Only you can see this result.'}
+                </div>
+                <div className="text-muted mt-0.5">
+                  Final score: <strong>{detail.submission.finalScore ?? '—'}</strong> / 100 · AI score:{' '}
+                  {detail.submission.aiTotalScore ?? '—'}
+                  {!detail.submission.isPublished && ' · Save any mark changes below before publishing.'}
+                </div>
+              </div>
+              {detail.submission.isPublished ? (
+                <button
+                  onClick={() => handlePublishOne(detail.submission.id, false)}
+                  disabled={publishingId === detail.submission.id}
+                  className="px-4 py-2 text-xs font-semibold border border-border-subtle rounded-lg bg-surface-white hover:bg-surface-soft disabled:opacity-60 transition-colors"
+                >
+                  {publishingId === detail.submission.id ? 'Updating…' : 'Unpublish'}
+                </button>
+              ) : (
+                <button
+                  onClick={() => handlePublishOne(detail.submission.id, true)}
+                  disabled={publishingId === detail.submission.id}
+                  className="flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-brand-success text-white rounded-lg hover:bg-brand-success/90 disabled:opacity-60 transition-colors"
+                >
+                  <Megaphone className="w-4 h-4" />
+                  {publishingId === detail.submission.id ? 'Publishing…' : 'Publish result'}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* AI agent report + PDF / image tool results + exact agent input */}
           {detail.llm && <SubmissionLLMPanel llm={detail.llm} isAdmin />}

@@ -78,6 +78,11 @@ router.post('/:teamId/enroll/:hackathonId',
     teamController.enrollTeam
 );
 
+router.delete('/:teamId',
+    requireAuth, requireRole('candidate'),
+    teamController.deleteTeam
+);
+
 router.delete('/:teamId/members/:userId',
     requireAuth, requireRole('candidate'),
     teamController.removeMember
