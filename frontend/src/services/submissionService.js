@@ -9,16 +9,31 @@ export async function submitProject(data) {
 
 /**
  * Submit project and stream live sandbox terminal logs via SSE.
+ * `data` may include pdfFile (File) and imageFiles (File[]); then it is sent as a multipart form.
  */
 export async function submitProjectStream(data, { onLog } = {}) {
   const token = localStorage.getItem('hackguard_token');
+  const { pdfFile = null, imageFiles = [], ...fields } = data;
+  const hasFiles = Boolean(pdfFile) || imageFiles.length > 0;
+
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  let body;
+
+  if (hasFiles) {
+    // The browser sets the multipart Content-Type (with its boundary) itself.
+    body = new FormData();
+    Object.entries(fields).forEach(([key, value]) => body.append(key, value ?? ''));
+    if (pdfFile) body.append('pdf', pdfFile);
+    imageFiles.forEach((file) => body.append('images', file));
+  } else {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(fields);
+  }
+
   const response = await fetch(`${API_BASE}/submissions/stream`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(data),
+    headers,
+    body,
   });
 
   if (!response.ok) {

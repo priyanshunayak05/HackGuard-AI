@@ -5,6 +5,7 @@ import CodeExecutionTerminal from '../../components/evaluation/CodeExecutionTerm
 import CommitIntegrityCard from '../../components/evaluation/CommitIntegrityCard';
 import { useToast } from '../../components/common/Toast';
 import { FileCode, ExternalLink, RefreshCw, Save, Megaphone, CheckCircle2, AlertTriangle, ShieldAlert } from 'lucide-react';
+import SubmissionLLMPanel from '../../components/llm/SubmissionLLMPanel';
 
 const inputClass = "w-full px-3 py-1.5 text-sm border border-border-subtle rounded-lg bg-surface-white text-graphite focus:outline-none focus:ring-2 focus:ring-signal-blue/30";
 
@@ -229,6 +230,9 @@ export default function AdminSubmissions() {
               {reEvaluating ? 'Re-evaluating…' : 'Re-run AI Evaluation'}
             </button>
           </div>
+
+          {/* AI agent report + PDF / image tool results + exact agent input */}
+          {detail.llm && <SubmissionLLMPanel llm={detail.llm} isAdmin />}
 
           {/* Commit History & Integrity Audit */}
           {detail.inspection && <CommitIntegrityCard inspection={detail.inspection} />}

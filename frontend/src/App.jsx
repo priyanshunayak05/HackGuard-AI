@@ -27,6 +27,7 @@ import AdminEvaluationCriteria from './pages/admin/AdminEvaluationCriteria';
 import AdminSubmissions from './pages/admin/AdminSubmissions';
 import AdminPlagiarismReview from './pages/admin/AdminPlagiarismReview';
 import AdminLeaderboard from './pages/admin/AdminLeaderboard';
+import AIToolsPage from './pages/shared/AIToolsPage';
 
 // Participant Pages
 import ParticipantWorkspace from './pages/participant/ParticipantWorkspace';
@@ -66,6 +67,7 @@ export default function App() {
                 <Route path="submissions" element={<AdminSubmissions />} />
                 <Route path="plagiarism" element={<AdminPlagiarismReview />} />
                 <Route path="leaderboard" element={<AdminLeaderboard />} />
+                <Route path="ai-tools" element={<AIToolsPage />} />
               </Route>
             </Route>
 
@@ -83,6 +85,7 @@ export default function App() {
                 <Route path="results" element={<ParticipantResults />} />
                 <Route path="leaderboard" element={<ParticipantLeaderboard />} />
                 <Route path="profile" element={<ParticipantProfile />} />
+                <Route path="ai-tools" element={<AIToolsPage />} />
               </Route>
             </Route>
 

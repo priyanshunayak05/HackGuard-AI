@@ -15,6 +15,7 @@ import {
   FileCode,
   ShieldCheck,
   ShieldAlert,
+  Sparkles,
   Activity,
 } from 'lucide-react';
 
@@ -49,6 +50,7 @@ export default function Sidebar({ isOpen, onClose }) {
         { label: 'Submissions', to: '/admin/submissions', icon: FileCode },
         { label: 'Plagiarism Check', to: '/admin/plagiarism', icon: ShieldAlert },
         { label: 'Leaderboard', to: '/admin/leaderboard', icon: Activity },
+        { label: 'AI Tools', to: '/admin/ai-tools', icon: Sparkles },
       ],
     },
   ];
@@ -74,6 +76,7 @@ export default function Sidebar({ isOpen, onClose }) {
         { label: 'Submissions', to: '/participant/submissions', icon: FileCode },
         { label: 'Evaluation Results', to: '/participant/results', icon: ShieldCheck },
         { label: 'Leaderboard', to: '/participant/leaderboard', icon: Activity },
+        { label: 'AI Tools', to: '/participant/ai-tools', icon: Sparkles },
       ],
     },
     {

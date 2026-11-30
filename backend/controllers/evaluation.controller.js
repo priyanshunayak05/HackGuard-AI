@@ -6,6 +6,14 @@ import {
     runAIReviewHook
 } from '../services/githubEvaluator.js';
 import { compareHackathonSubmissions } from '../services/plagiarismService.js';
+import { evaluateSubmissionWithAgent, loadLLMDetail } from '../llm/agents/submissionEvaluator.js';
+
+// Optional PDF / screenshots sent with the submission (multipart form). Null when none were attached.
+function uploadsFrom(req) {
+    const files = req.files;
+    if (!files || (!files.pdf?.length && !files.images?.length)) return null;
+    return { pdf: files.pdf || [], images: files.images || [] };
+}
 
 function isValidId(value) {
     return (
@@ -18,7 +26,7 @@ function isValidId(value) {
 /**
  * Helper: run inspection + evaluation and persist results in a transaction.
  */
-async function runAndSaveEvaluation(client, submissionId, owner, repo, hackathon, projectTitle, projectSummary, onLog = () => {}) {
+async function runAndSaveEvaluation(client, submissionId, owner, repo, hackathon, projectTitle, projectSummary, onLog = () => {}, uploads = null) {
     const inspection = await inspectGitHubRepository(owner, repo, onLog, hackathon);
 
     onLog(`[${new Date().toISOString().split('T')[1].slice(0, 8)}] [SCORER] Loading hackathon evaluation criteria...`);
@@ -27,20 +35,19 @@ async function runAndSaveEvaluation(client, submissionId, owner, repo, hackathon
         [hackathon.id]
     );
 
-    const aiOverride = await runAIReviewHook({
-        repoMeta: inspection.repoMetadata,
-        files: inspection.sampledFileContents || {},
-        readme: inspection.readmeText || '',
-        problemStatement: hackathon.problem_statement || hackathon.description || '',
-        criteria: criteriaRes.rows
-    });
-
-    const { aiTotalScore, reports } = aiOverride || evaluateAgainstCriteria(
-        criteriaRes.rows,
+    // The LLM agent scores every criterion from: the GitHub tool output (inspection),
+    // the PDF tool text/evaluation and the image-to-text results. It falls back to the rule-based scores.
+    const { aiTotalScore, reports } = await evaluateSubmissionWithAgent({
+        client,
+        submissionId,
         inspection,
         hackathon,
-        { projectTitle, projectSummary }
-    );
+        projectTitle,
+        projectSummary,
+        criteria: criteriaRes.rows,
+        uploads,
+        onLog
+    });
     onLog(`[${new Date().toISOString().split('T')[1].slice(0, 8)}] [SCORER] Evaluated ${reports.length} criteria (weighted score computed).`);
 
     // Upsert repo_inspections
@@ -177,8 +184,9 @@ async function submitProject(req, res) {
             `SELECT id, is_published FROM submissions WHERE hackathon_id = $1 AND team_id = $2`,
             [hackathonId, teamId]
         );
-        if (existingRes.rows[0]?.is_published) {
-            return res.status(409).json({ message: 'Results are already published; submissions are locked.' });
+        // Published results lock the team's submission unless the organizer allowed resubmission.
+        if (existingRes.rows[0]?.is_published && !hackathon.allow_resubmission) {
+            return res.status(409).json({ message: 'Results are already published and the organizer has not allowed resubmission for this hackathon.' });
         }
 
         const client = await pool.connect();
@@ -200,6 +208,8 @@ async function submitProject(req, res) {
                     project_summary = EXCLUDED.project_summary,
                     status = 'validating',
                     admin_override_score = NULL,
+                    is_published = FALSE,
+                    published_at = NULL,
                     submitted_at = NOW(),
                     updated_at = NOW()
                  RETURNING *`,
@@ -223,7 +233,9 @@ async function submitProject(req, res) {
                 parsedRepo.repo,
                 hackathon,
                 projectTitle.trim(),
-                typeof projectSummary === 'string' ? projectSummary.trim() : ''
+                typeof projectSummary === 'string' ? projectSummary.trim() : '',
+                () => {},
+                uploadsFrom(req)
             );
 
             await client.query('COMMIT');
@@ -355,6 +367,7 @@ async function getSubmissionDetail(req, res) {
 
         const formattedSub = formatSubmission(sub);
         const canSeeScores = isAdmin || sub.is_published;
+        const llm = await loadLLMDetail(pool, submissionId, { includeScores: canSeeScores });
 
         if (!canSeeScores) {
             formattedSub.aiTotalScore = null;
@@ -366,6 +379,7 @@ async function getSubmissionDetail(req, res) {
         return res.status(200).json({
             submission: formattedSub,
             inspection: inspRes.rows[0] || null,
+            llm,
             reports: canSeeScores
                 ? reportRes.rows.map(r => ({
                     id: r.id,
@@ -731,8 +745,9 @@ async function submitProjectStream(req, res) {
         `SELECT id, is_published FROM submissions WHERE hackathon_id = $1 AND team_id = $2`,
         [hackathonId, teamId]
     );
-    if (existingRes.rows[0]?.is_published) {
-        return res.status(409).json({ message: 'Results are already published; submissions are locked.' });
+    // Published results lock the team's submission unless the organizer allowed resubmission.
+    if (existingRes.rows[0]?.is_published && !hackathon.allow_resubmission) {
+        return res.status(409).json({ message: 'Results are already published and the organizer has not allowed resubmission for this hackathon.' });
     }
 
     // Switch to SSE stream
@@ -765,6 +780,8 @@ async function submitProjectStream(req, res) {
                 project_summary = EXCLUDED.project_summary,
                 status = 'validating',
                 admin_override_score = NULL,
+                is_published = FALSE,
+                published_at = NULL,
                 submitted_at = NOW(),
                 updated_at = NOW()
              RETURNING *`,
@@ -788,7 +805,8 @@ async function submitProjectStream(req, res) {
             hackathon,
             projectTitle.trim(),
             typeof projectSummary === 'string' ? projectSummary.trim() : '',
-            (line) => sendEvent({ type: 'log', line })
+            (line) => sendEvent({ type: 'log', line }),
+            uploadsFrom(req)
         );
 
         await client.query('COMMIT');

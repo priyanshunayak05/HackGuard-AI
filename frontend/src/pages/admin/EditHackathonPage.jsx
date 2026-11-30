@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import hackathonService from '../../services/hackathonService';
 import { ArrowLeft, Save } from 'lucide-react';
+import ResubmissionOption from '../../components/common/ResubmissionOption';
 
 function Field({ label, error, children }) {
   return (
@@ -43,6 +44,7 @@ export default function EditHackathonPage() {
           submissionDeadline: h.submissionDeadline ? h.submissionDeadline.slice(0, 16) : '',
           minTeamSize: h.minTeamSize || 1,
           maxTeamSize: h.maxTeamSize || 4,
+          allowResubmission: Boolean(h.allowResubmission),
         });
       })
       .catch(() => setError('Failed to load hackathon.'))
@@ -137,6 +139,15 @@ export default function EditHackathonPage() {
               <input className={inputClass} type="number" min={1} max={10} value={form.maxTeamSize} onChange={set('maxTeamSize')} />
             </Field>
           </div>
+        </section>
+
+        {/* Submissions */}
+        <section className="bg-surface-white border border-border-subtle rounded-xl p-5 shadow-subtle space-y-4">
+          <h2 className="text-sm font-semibold text-graphite">Submissions</h2>
+          <ResubmissionOption
+            value={form.allowResubmission}
+            onChange={(value) => setForm((f) => ({ ...f, allowResubmission: value }))}
+          />
         </section>
 
         <div className="flex justify-end">

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import hackathonService from '../../services/hackathonService';
 import { Trophy, Calendar, Users, ChevronRight, ChevronLeft, Rocket } from 'lucide-react';
+import ResubmissionOption from '../../components/common/ResubmissionOption';
 
 const inputClass = "w-full px-3 py-2 text-sm border border-border-subtle rounded-lg bg-surface-white text-graphite focus:outline-none focus:ring-2 focus:ring-signal-blue/30 focus:border-signal-blue transition";
 const textareaClass = inputClass + " resize-none";
@@ -28,6 +29,7 @@ const emptyForm = {
   submissionDeadline: '',
   minTeamSize: 2,
   maxTeamSize: 4,
+  allowResubmission: false,
 };
 
 export default function CreateHackathonPage() {
@@ -171,6 +173,11 @@ export default function CreateHackathonPage() {
                 <input className={inputClass} type="number" min={1} max={10} value={form.maxTeamSize} onChange={set('maxTeamSize')} />
               </div>
             </div>
+
+            <ResubmissionOption
+              value={form.allowResubmission}
+              onChange={(value) => setForm((f) => ({ ...f, allowResubmission: value }))}
+            />
 
             {/* Summary */}
             <div className="border border-border-subtle rounded-lg p-4 bg-surface-soft space-y-1 text-sm">
