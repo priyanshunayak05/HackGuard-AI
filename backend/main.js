@@ -7,6 +7,7 @@ import hackathonRoutes from './routes/hackathon.routes.js';
 import teamRoutes from './routes/team.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import evaluationRoutes from './routes/evaluation.routes.js';
+import llmRoutes from './routes/llm.routes.js';
 
 const APP = express();
 
@@ -44,6 +45,7 @@ APP.use('/api/hackathons', hackathonRoutes);
 APP.use('/api/teams', teamRoutes);
 APP.use('/api/admin', adminRoutes);
 APP.use('/api/submissions', evaluationRoutes);
+APP.use('/api/llm', llmRoutes);
 
 // 404
 APP.use((req, res) => {

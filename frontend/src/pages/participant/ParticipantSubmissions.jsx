@@ -5,6 +5,8 @@ import CodeExecutionTerminal from '../../components/evaluation/CodeExecutionTerm
 import CommitIntegrityCard from '../../components/evaluation/CommitIntegrityCard';
 import { useToast } from '../../components/common/Toast';
 import { GitBranch, Send, Terminal, CheckCircle2, AlertCircle, Eye } from 'lucide-react';
+import SubmissionAttachmentsField from '../../components/llm/SubmissionAttachmentsField';
+import SubmissionLLMPanel from '../../components/llm/SubmissionLLMPanel';
 
 const inputClass = "w-full px-3 py-2 text-sm border border-border-subtle rounded-lg bg-surface-white text-graphite focus:outline-none focus:ring-2 focus:ring-signal-blue/30 focus:border-signal-blue transition";
 
@@ -18,6 +20,8 @@ export default function ParticipantSubmissions() {
   const [projectTitle, setProjectTitle] = useState('');
   const [githubRepoUrl, setGithubRepoUrl] = useState('');
   const [projectSummary, setProjectSummary] = useState('');
+  const [pdfFile, setPdfFile] = useState(null);
+  const [imageFiles, setImageFiles] = useState([]);
 
   const [evaluating, setEvaluating] = useState(false);
   const [liveLogs, setLiveLogs] = useState([]);
@@ -78,19 +82,24 @@ export default function ParticipantSubmissions() {
     setSelectedDetail(null);
 
     try {
-      await submissionService.submitProjectStream(
+      const finished = await submissionService.submitProjectStream(
         {
           hackathonId,
           teamId,
           projectTitle: projectTitle.trim(),
           githubRepoUrl: githubRepoUrl.trim(),
           projectSummary: projectSummary.trim(),
+          pdfFile,
+          imageFiles,
         },
         {
           onLog: (line) => setLiveLogs((prev) => [...prev, line]),
         }
       );
       toast('Repository evaluated and submitted!', 'success');
+      setPdfFile(null);
+      setImageFiles([]);
+      if (finished?.id) viewTerminalDetail(finished.id);
       await load();
     } catch (err) {
       setError(err.message || 'Submission failed.');
@@ -181,6 +190,14 @@ export default function ParticipantSubmissions() {
                 placeholder="Briefly describe what your project solves and its architecture..."
               />
             </div>
+
+            <SubmissionAttachmentsField
+              pdfFile={pdfFile}
+              onPdfChange={setPdfFile}
+              imageFiles={imageFiles}
+              onImagesChange={setImageFiles}
+              disabled={evaluating}
+            />
 
             {error && (
               <div className="flex items-center gap-2 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-3">
@@ -278,6 +295,9 @@ export default function ParticipantSubmissions() {
           </div>
         )}
       </div>
+
+      {/* AI agent report + PDF / image tool results */}
+      {selectedDetail?.llm && <SubmissionLLMPanel llm={selectedDetail.llm} />}
 
       {/* Commit History & Integrity Audit */}
       {selectedDetail?.inspection && <CommitIntegrityCard inspection={selectedDetail.inspection} />}

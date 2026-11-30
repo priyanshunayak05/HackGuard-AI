@@ -42,6 +42,7 @@ function formatHackathon(row) {
         minTeamSize: row.min_team_size,
         maxTeamSize: row.max_team_size,
         allowTeamRegistration: row.allow_team_registration,
+        allowResubmission: row.allow_resubmission === true,
         createdByAdminId: row.created_by_admin_id,
         createdByAdminName: row.admin_name,
         totalRegistrations: row.total_registrations ?? 0,
@@ -83,6 +84,7 @@ async function createHackathon(req, res) {
             minTeamSize = 1,
             maxTeamSize = 5,
             allowTeamRegistration = true,
+            allowResubmission = false,
         } = req.body || {};
 
         if (typeof name !== 'string' || !name.trim() || name.trim().length > 200) {
@@ -121,10 +123,10 @@ async function createHackathon(req, res) {
                     problem_statement, rules, eligibility, banner_url, organizer_info,
                     starts_at, ends_at, registration_start_at, registration_end_at,
                     submission_deadline, min_team_size, max_team_size,
-                    allow_team_registration, published_status, status
+                    allow_team_registration, allow_resubmission, published_status, status
                 ) VALUES (
                     $1, $2, $3, $4, $5, $6, $7, $8, $9,
-                    $10, $11, $12, $13, $14, $15, $16, $17, 'draft',
+                    $10, $11, $12, $13, $14, $15, $16, $17, $18, 'draft',
                     CASE WHEN $10::timestamptz > NOW() THEN 'future'
                          WHEN $11::timestamptz >= NOW() THEN 'ongoing'
                          ELSE 'completed' END
@@ -137,7 +139,8 @@ async function createHackathon(req, res) {
                     startsAt, endsAt,
                     registrationStartAt || null, registrationEndAt || null,
                     submissionDeadline || null,
-                    minSize, maxSize, allowTeamRegistration
+                    minSize, maxSize, allowTeamRegistration,
+                    allowResubmission === true || allowResubmission === 'true'
                 ]
             );
 
@@ -363,7 +366,7 @@ async function editHackathon(req, res) {
             name, shortDescription, description, problemStatement,
             rules, eligibility, bannerUrl, organizerInfo,
             startsAt, endsAt, registrationStartAt, registrationEndAt,
-            submissionDeadline, minTeamSize, maxTeamSize, allowTeamRegistration
+            submissionDeadline, minTeamSize, maxTeamSize, allowTeamRegistration, allowResubmission
         } = req.body || {};
 
         if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
@@ -392,8 +395,9 @@ async function editHackathon(req, res) {
                 min_team_size = COALESCE($14, min_team_size),
                 max_team_size = COALESCE($15, max_team_size),
                 allow_team_registration = COALESCE($16, allow_team_registration),
+                allow_resubmission = COALESCE($17, allow_resubmission),
                 updated_at = NOW()
-             WHERE id = $17 AND created_by_admin_id = $18
+             WHERE id = $18 AND created_by_admin_id = $19
              RETURNING *`,
             [
                 name?.trim() || null, shortDescription || null, description || null,
@@ -405,6 +409,7 @@ async function editHackathon(req, res) {
                 minTeamSize ? parseInt(minTeamSize) : null,
                 maxTeamSize ? parseInt(maxTeamSize) : null,
                 allowTeamRegistration !== undefined ? allowTeamRegistration : null,
+                allowResubmission !== undefined ? (allowResubmission === true || allowResubmission === 'true') : null,
                 hackathonId, adminId
             ]
         );

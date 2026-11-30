@@ -2,12 +2,13 @@ import express from 'express';
 import * as evaluationController from '../controllers/evaluation.controller.js';
 import requireAuth from '../middleware/requireAuth.js';
 import requireRole from '../middleware/requireRole.js';
+import submissionUploads from '../middleware/submissionUploads.js';
 
 const router = express.Router();
 
 // Candidate (Team Leader) submits GitHub repo (standard & live SSE stream)
-router.post('/', requireAuth, requireRole('candidate'), evaluationController.submitProject);
-router.post('/stream', requireAuth, requireRole('candidate'), evaluationController.submitProjectStream);
+router.post('/', requireAuth, requireRole('candidate'), submissionUploads, evaluationController.submitProject);
+router.post('/stream', requireAuth, requireRole('candidate'), submissionUploads, evaluationController.submitProjectStream);
 
 // Candidate views their teams' submissions
 router.get('/my', requireAuth, requireRole('candidate'), evaluationController.getMySubmissions);
