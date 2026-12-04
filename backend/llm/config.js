@@ -1,3 +1,17 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Always load backend/.env, whatever folder the server was started from
+// (e.g. `node backend/main.js` from the project root). Existing variables are not overridden.
+const envPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.env');
+dotenv.config({ path: envPath, quiet: true });
+console.log(
+    `[LLM] .env: ${envPath} | GROQ_API_KEY ${process.env.GROQ_API_KEY ? 'found' : 'MISSING'} | HF_TOKEN ${
+        process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY ? 'found' : 'missing'
+    }`
+);
+
 // LLM settings, read from environment variables each time so .env changes are picked up on restart.
 function positiveNumber(value, fallback) {
     const n = Number(value);
