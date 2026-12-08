@@ -29,7 +29,8 @@ export async function editHackathon(id, data) {
 }
 
 export async function updatePublishedStatus(id, publishedStatus) {
-  return apiClient.patch(`/hackathons/${id}/status`, { publishedStatus });
+  // PUT instead of PATCH: some browser extensions/proxies strip PATCH from the CORS preflight
+  return apiClient.put(`/hackathons/${id}/status`, { publishedStatus });
 }
 
 export async function deleteHackathon(id) {

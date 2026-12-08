@@ -30,6 +30,11 @@ router.patch('/:hackathonId/status',
     requireAuth, requireRole('admin'),
     hackathonController.updatePublishedStatus
 );
+// Same action with PUT, for browsers/extensions/proxies that block PATCH in CORS preflight
+router.put('/:hackathonId/status',
+    requireAuth, requireRole('admin'),
+    hackathonController.updatePublishedStatus
+);
 router.delete('/:hackathonId',
     requireAuth, requireRole('admin'),
     hackathonController.deleteHackathon

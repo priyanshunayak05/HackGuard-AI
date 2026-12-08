@@ -9,6 +9,22 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
+    // Always use one copy of React (fixes "Invalid hook call" / useState of null)
+    dedupe: ['react', 'react-dom'],
+  },
+  // Pre-bundle everything up front so Vite does not re-optimize (and change the
+  // dependency version hash) while the page is open.
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      'react-router-dom',
+      'axios',
+      'lucide-react',
+      'recharts',
+    ],
   },
   build: {
     rollupOptions: {
