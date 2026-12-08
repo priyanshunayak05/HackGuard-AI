@@ -19,7 +19,10 @@ const allowedOrigins = [
 ];
 APP.use(cors({
     origin: allowedOrigins,
-    credentials: true
+    credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
+    optionsSuccessStatus: 204
 }));
 
 APP.use(express.json({ limit: '2mb' }));
@@ -35,7 +38,8 @@ APP.get('/', async (req, res) => {
             time: result.rows[0].now
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Database connection failed' });
+        console.error('Database health check failed:', error);
+        res.status(500).json({ success: false, message: 'Database connection failed', reason: error.code || error.message });
     }
 });
 

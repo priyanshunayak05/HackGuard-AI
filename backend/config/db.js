@@ -16,7 +16,9 @@ const pool = new Pool({
   },
   max: 5,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 10000
+  connectionTimeoutMillis: 10000,
+  // Fail with an error instead of hanging forever if a query is stuck (e.g. waiting on a lock)
+  query_timeout: 30000
 });
 
 pool.on("error", (error) => {
